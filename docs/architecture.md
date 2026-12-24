@@ -13,7 +13,7 @@ This page describes the code that exists today. The target design is in [bluepri
 | 3. Health checks                      | `modules/health`                | Before the rate limit, so monitoring is never blocked |
 | 4. Rate limit                         | `middlewares/rate-limit.ts`     | Before parsing, so a flood costs little               |
 | 5. JSON body, up to 100 KB            | `express.json`                  |                                                       |
-| 6. Feature routes                     | `modules/*`                     | From Phase 2                                          |
+| 6. Feature routes                     | `modules/*`                     | Each route adds its own limits, checks and validation |
 | 7. Not found, then the error handler  | `middlewares/errors.ts`         | One place writes every error response                 |
 
 ## Errors
@@ -23,13 +23,18 @@ Code throws `new AppError('NOT_FOUND', 'message')`. The code decides the HTTP st
 ## Startup, outages and shutdown
 
 - **Startup:** the environment is validated, then MongoDB and Redis must both connect within 10 seconds. Otherwise the process exits with code 1.
-- **Redis goes down later:** requests continue without rate limiting, `/health/ready` returns 503, and the connection is retried until it works.
+- **Redis goes down later:** requests continue without the general rate limit. Login, password and email routes count in memory instead. `/health/ready` returns 503, and the connection is retried until it works.
 - **MongoDB goes down later:** `/health/ready` returns 503 within 2 seconds, and the driver reconnects by itself.
-- **SIGTERM or SIGINT:** the server finishes running requests, closes its connections and exits. It is forced to stop after 10 seconds.
+- **Indexes:** they are created at startup, and startup fails if one cannot be built, because unique indexes enforce our rules.
+- **SIGTERM or SIGINT:** the server finishes running requests and emails, closes its connections and exits. It is forced to stop after 10 seconds.
 
 ## Logging
 
 Logs are JSON, or readable text in development. Headers, bodies and query strings are not logged. Fields named `password` or `token`, and similar, are redacted as a second barrier. Successful and failed health checks have no request line, but a failed readiness check logs which part failed.
+
+## Authentication
+
+See [authentication.md](authentication.md).
 
 ## Module boundaries
 
@@ -37,6 +42,5 @@ A module may import another module's service, never its model or repository. ESL
 
 ## Known limitations
 
-- The rate limit is 300 requests a minute per IP. The blueprint's limit per person needs login, so it comes in Phase 2.
 - Behind a proxy, every visitor would share the proxy's IP. Phase 11 adds the trusted client IP through `ORIGIN_SECRET`. Do not deploy publicly before that.
-- There is no worker process yet. It comes in Phase 7.
+- There is no worker process yet, so emails are sent by the API after it has answered. If the process dies at that moment the email is lost, and the person has to request another. The queue in Phase 7 fixes this.

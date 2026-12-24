@@ -8,8 +8,8 @@ export function HomePage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Deskora</h1>
         <p className="text-ink-muted mt-2 text-base leading-6">
-          Customer support in one workspace. The foundation is running; sign-in arrives in the next
-          phase.
+          Customer support in one workspace. The sign-in API is running; its screens arrive in Phase
+          5.
         </p>
       </div>
       <SystemStatus />

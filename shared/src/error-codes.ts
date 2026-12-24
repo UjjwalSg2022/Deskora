@@ -1,5 +1,6 @@
-/** Codes that any endpoint can return, with their HTTP status. */
+/** Every error code the API can return, with its HTTP status. */
 export const ERROR_STATUS = {
+  // Any endpoint
   MALFORMED_REQUEST: 400,
   UNAUTHENTICATED: 401,
   FORBIDDEN: 403,
@@ -11,6 +12,12 @@ export const ERROR_STATUS = {
   RATE_LIMITED: 429,
   INTERNAL_ERROR: 500,
   SERVICE_UNAVAILABLE: 503,
+  // Authentication
+  TOKEN_INVALID: 400,
+  INVALID_CREDENTIALS: 401,
+  REFRESH_INVALID: 401,
+  REFRESH_REUSED: 401,
+  EMAIL_NOT_VERIFIED: 403,
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_STATUS;

@@ -66,7 +66,7 @@ erDiagram
 - MongoDB has no foreign keys. Services check that references exist in the same organization, and indexes enforce uniqueness.
 - Embedded data is used only when it is small and read with its parent, such as SLA clocks on a ticket. Messages and activity can grow without limit, so they get their own collections.
 - Emails are trimmed and lowercased before saving and searching.
-- Multi-document changes use transactions. These are workspace creation, invitation acceptance, ownership transfer, posting a message, and status or assignment changes.
+- Multi-document changes use transactions. These are email verification, password reset and change, workspace creation, invitation acceptance, ownership transfer, posting a message, and status or assignment changes.
 
 ## Global collections
 
@@ -83,9 +83,10 @@ One login identity for a staff person, across all workspaces.
 | `timezone` | String | No | IANA name |
 | `passwordChangedAt` | Date | Yes | Set on create and change |
 | `status` | `active`, `disabled` | Yes | Default `active` |
+| `purgeAt` | Date | Until verified | 30 days after sign-up; removed when the email is verified |
 
-- **Indexes:** unique `{ email }`.
-- **Lifecycle:** unverified accounts are deleted after 30 days. Self-service account deletion is outside the MVP.
+- **Indexes:** unique `{ email }`; TTL on `{ purgeAt }`.
+- **Lifecycle:** unverified accounts are deleted after 30 days by the TTL index. Signing up again replaces an unverified account. Self-service account deletion is outside the MVP.
 
 ### organizations
 
@@ -127,6 +128,7 @@ One signed-in browser, for staff or a customer.
 | `revokedAt`, `revokedReason` | Date, String | No |  |
 
 - **Indexes:** unique `{ tokenHash }`; sparse `{ previousTokenHash }`; `{ principalType, principalId, revokedAt }`; TTL on `{ expiresAt }`.
+- **IDs are random**, not normal ObjectIds. A predictable ID would let a stranger send a fake old token and log someone out.
 - **Reuse detection:** the raw refresh token is `sessionId.secret`, so a much older token still finds its session and revokes it.
 
 ### authTokens
@@ -478,6 +480,7 @@ Security and administration events, separate from ticket history.
 
 | Data | Kept for | Removed by |
 | --- | --- | --- |
+| Unverified accounts | 30 days | TTL index |
 | Expired sessions and one-time tokens | Until expiry | MongoDB TTL index |
 | Notifications | 90 days | TTL index |
 | Audit logs | 1 year | TTL index |

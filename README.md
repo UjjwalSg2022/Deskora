@@ -2,14 +2,14 @@
 
 Deskora is a multi-tenant customer support platform: tickets, real-time conversations, SLAs, a knowledge base and reports, with strict separation between organizations.
 
-**Status: Phase 1 of 12, project foundation.** There are no product features yet. The API, the client, the database and Redis run together, with shared error handling, logging, security middleware and tests. The full plan is in [docs/blueprint](docs/blueprint/00-overview.md).
+**Status: Phase 2 of 12, authentication.** The API can register people, verify their email, log them in and out, refresh and revoke sessions, and reset or change passwords. The login screens come in Phase 5, so for now you try it with `pnpm demo:auth`. The full plan is in [docs/blueprint](docs/blueprint/00-overview.md).
 
 ## Stack
 
 | Part      | Technology                                                                 |
 | --------- | -------------------------------------------------------------------------- |
 | `client/` | React 19, Vite, Tailwind CSS 4, Redux Toolkit with RTK Query, React Router |
-| `server/` | Node.js 24, Express 5, MongoDB with Mongoose, Redis, Zod, Pino             |
+| `server/` | Node.js 24, Express 5, MongoDB with Mongoose, Redis, Zod, Argon2id, Pino   |
 | `shared/` | Error codes and response types used by both                                |
 | Tests     | Vitest, Supertest, React Testing Library, MSW                              |
 
@@ -28,7 +28,9 @@ pnpm dev
 | ----------------------------------------- | -------------------------------------------------------------------- |
 | http://localhost:5173                     | Client. System status should say "API, database and Redis are ready" |
 | http://localhost:4000/api/v1/health/ready | `{"data":{"status":"ok"}}`                                           |
-| http://localhost:8025                     | Mailpit, the local email inbox. Used from Phase 2                    |
+| http://localhost:8025                     | Mailpit, the local inbox. Every email Deskora sends arrives here     |
+
+To see authentication work, keep `pnpm dev` running and run `pnpm demo:auth` in a second terminal. It registers a person, reads the emails from Mailpit and prints each request with its answer.
 
 ## Commands
 
@@ -36,6 +38,7 @@ pnpm dev
 | ------------------------------ | ---------------------------------------------------------------------------------------- |
 | `pnpm dev`                     | Runs the API and client, and reloads on changes                                          |
 | `pnpm test`                    | Runs all tests. Needs `pnpm services:up` first                                           |
+| `pnpm demo:auth`               | Walks through the authentication API and prints every step                               |
 | `pnpm check`                   | Format, lint, types, tests and build: the same checks as CI, except the dependency audit |
 | `pnpm format`                  | Formats every file                                                                       |
 | `pnpm build` then `pnpm start` | Runs the built API                                                                       |
@@ -47,21 +50,28 @@ Tests use the `deskora_test` database and Redis index 1, so they never touch dev
 
 The server checks these at startup and stops with a list of problems if any are wrong.
 
-| Variable          | Required   | Meaning                                                        |
-| ----------------- | ---------- | -------------------------------------------------------------- |
-| `NODE_ENV`        | Yes        | `development`, `test` or `production`                          |
-| `PORT`            | No, 4000   | API port                                                       |
-| `LOG_LEVEL`       | No, `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent` |
-| `ALLOWED_ORIGINS` | Yes        | Comma-separated websites that may call the API from a browser  |
-| `MONGODB_URI`     | Yes        | Must point to a replica set, because transactions need one     |
-| `REDIS_URL`       | Yes        | `redis://` or `rediss://`                                      |
-| `VITE_API_URL`    | No         | Client only. Leave empty to use the same origin                |
+| Variable                 | Required   | Meaning                                                                           |
+| ------------------------ | ---------- | --------------------------------------------------------------------------------- |
+| `NODE_ENV`               | Yes        | `development`, `test` or `production`                                             |
+| `PORT`                   | No, 4000   | API port                                                                          |
+| `LOG_LEVEL`              | No, `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`                    |
+| `ALLOWED_ORIGINS`        | Yes        | Comma-separated websites that may call the API from a browser                     |
+| `MONGODB_URI`            | Yes        | Must point to a replica set, because transactions need one                        |
+| `REDIS_URL`              | Yes        | `redis://` or `rediss://`                                                         |
+| `APP_URL`                | Yes        | Address of the web app. Links in emails start with it                             |
+| `JWT_STAFF_SECRET`       | Yes        | Signs access tokens. At least 32 characters; production refuses the example value |
+| `SMTP_HOST`              | Yes        | Mail server                                                                       |
+| `SMTP_PORT`              | No, 587    | Mail server port                                                                  |
+| `SMTP_USER`, `SMTP_PASS` | No         | Mail server login. Set both or neither                                            |
+| `MAIL_FROM`              | Yes        | Sender, such as `Deskora <no-reply@example.com>`                                  |
+| `VITE_API_URL`           | No         | Client only. Leave empty to use the same origin                                   |
 
 `.env` files are ignored by Git. Only the `.env.example` files are committed, and they hold no secrets.
 
 ## Documentation
 
 - [Architecture as built](docs/architecture.md)
+- [Authentication](docs/authentication.md): how sign-in works and why
 - [Blueprint](docs/blueprint/00-overview.md): requirements, permissions, database, API and delivery plan
 - [Decisions](docs/decisions)
 
@@ -73,6 +83,7 @@ Work on a short branch such as `feat/auth-login`, open a pull request, wait for 
 
 | Problem                                  | Fix                                                                |
 | ---------------------------------------- | ------------------------------------------------------------------ |
-| `Invalid environment variables`          | Copy `server/.env.example` to `server/.env`                        |
+| `Invalid environment variables`          | Copy the missing lines from `server/.env.example` to `server/.env` |
+| `429 RATE_LIMITED` while testing by hand | `docker compose exec redis redis-cli flushdb`                      |
 | `Startup failed` with a connection error | Start Docker Desktop, then run `pnpm services:up`                  |
 | Port already in use                      | Stop the other program using 4000, 5173, 6379, 27017, 1025 or 8025 |
