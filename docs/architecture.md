@@ -1,0 +1,42 @@
+# Architecture as built
+
+This page describes the code that exists today. The target design is in [blueprint/04-architecture.md](blueprint/04-architecture.md).
+
+## Request path
+
+`server/src/app.ts` runs these steps in order. The order is deliberate.
+
+| Step                                  | File                            | Why it is here                                        |
+| ------------------------------------- | ------------------------------- | ----------------------------------------------------- |
+| 1. Request ID and log                 | `middlewares/request-logger.ts` | First, so every later failure has an ID               |
+| 2. Security headers, CORS, no caching | `middlewares/security.ts`       | Applies to errors too                                 |
+| 3. Health checks                      | `modules/health`                | Before the rate limit, so monitoring is never blocked |
+| 4. Rate limit                         | `middlewares/rate-limit.ts`     | Before parsing, so a flood costs little               |
+| 5. JSON body, up to 100 KB            | `express.json`                  |                                                       |
+| 6. Feature routes                     | `modules/*`                     | From Phase 2                                          |
+| 7. Not found, then the error handler  | `middlewares/errors.ts`         | One place writes every error response                 |
+
+## Errors
+
+Code throws `new AppError('NOT_FOUND', 'message')`. The code decides the HTTP status through `shared/src/error-codes.ts`, and the message is shown to the user. Any other error becomes `INTERNAL_ERROR`: the client gets a request ID, and the stack trace goes to the log only.
+
+## Startup, outages and shutdown
+
+- **Startup:** the environment is validated, then MongoDB and Redis must both connect within 10 seconds. Otherwise the process exits with code 1.
+- **Redis goes down later:** requests continue without rate limiting, `/health/ready` returns 503, and the connection is retried until it works.
+- **MongoDB goes down later:** `/health/ready` returns 503 within 2 seconds, and the driver reconnects by itself.
+- **SIGTERM or SIGINT:** the server finishes running requests, closes its connections and exits. It is forced to stop after 10 seconds.
+
+## Logging
+
+Logs are JSON, or readable text in development. Headers, bodies and query strings are not logged. Fields named `password` or `token`, and similar, are redacted as a second barrier. Successful and failed health checks have no request line, but a failed readiness check logs which part failed.
+
+## Module boundaries
+
+A module may import another module's service, never its model or repository. ESLint enforces this through `no-restricted-imports`.
+
+## Known limitations
+
+- The rate limit is 300 requests a minute per IP. The blueprint's limit per person needs login, so it comes in Phase 2.
+- Behind a proxy, every visitor would share the proxy's IP. Phase 11 adds the trusted client IP through `ORIGIN_SECRET`. Do not deploy publicly before that.
+- There is no worker process yet. It comes in Phase 7.

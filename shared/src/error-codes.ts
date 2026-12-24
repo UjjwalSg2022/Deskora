@@ -1,0 +1,16 @@
+/** Codes that any endpoint can return, with their HTTP status. */
+export const ERROR_STATUS = {
+  MALFORMED_REQUEST: 400,
+  UNAUTHENTICATED: 401,
+  FORBIDDEN: 403,
+  WORKSPACE_ACCESS_DENIED: 403,
+  WORKSPACE_READ_ONLY: 403,
+  NOT_FOUND: 404,
+  PAYLOAD_TOO_LARGE: 413,
+  VALIDATION_ERROR: 422,
+  RATE_LIMITED: 429,
+  INTERNAL_ERROR: 500,
+  SERVICE_UNAVAILABLE: 503,
+} as const;
+
+export type ErrorCode = keyof typeof ERROR_STATUS;
