@@ -46,12 +46,14 @@ Versions were checked against the npm registry on 24 December 2026. Exact versio
 | API | Express 5 | Rejected promises in handlers reach the error handler without wrappers |
 | Database | MongoDB 8 with Mongoose 9 | As requested. Transactions need a replica set, also in local Docker |
 | Validation | Zod 4 in a shared package | One schema gives runtime checks and types to both sides |
-| Client state | Redux Toolkit and RTK Query | RTK Query owns server data; slices hold only UI state such as the open drawer |
+| Client state | Redux Toolkit and RTK Query | RTK Query owns server data; slices hold the session (with the access token) and short messages |
+| Interface parts | Radix and Motion | Correct focus handling in dialogs and menus; short transitions. See decision 5 |
 | Password hashing | Argon2id | Follows the [OWASP minimum](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html): 19 MiB memory, 2 iterations, 1 lane |
 | Tokens | `jose` library, HS256 | Small, maintained, and forces an explicit algorithm list |
 | Queue | BullMQ with ioredis | As requested |
 | Dates | Luxon, server only | Business-hour maths across daylight-saving changes |
 | Unit and API tests | Vitest and Supertest | Same transform pipeline as Vite, so one test setup |
+| End-to-end tests | Playwright and axe, in `e2e/` | Three browser engines, and automatic accessibility checks |
 | Logging | Pino | Structured JSON with built-in redaction of secrets |
 | Workspace | pnpm workspaces | Lets `client`, `server` and `shared` live in one repository |
 

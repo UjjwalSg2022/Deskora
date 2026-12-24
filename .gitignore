@@ -13,3 +13,6 @@ coverage/
 .idea/
 .vscode/*
 !.vscode/extensions.json
+dist-e2e
+test-results
+playwright-report

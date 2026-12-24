@@ -8,17 +8,38 @@
   --color-canvas: #f6f7f9;
   --color-surface: #ffffff;
   --color-line: #e2e5ea;
+  --color-line-strong: #868d9c;
   --color-ink: #171a21;
   --color-ink-muted: #596070;
 
   --color-accent: #5145cd;
   --color-accent-hover: #4338b0;
+  --color-accent-soft: #eeedfb;
 
   --color-success: #13734a;
+  --color-success-soft: #e6f5ed;
+  --color-warning: #85500a;
+  --color-warning-soft: #fcf2df;
   --color-danger: #b42323;
+  --color-danger-hover: #951c1c;
+  --color-danger-soft: #fdecec;
+  --color-info: #1d5aa8;
+  --color-info-soft: #e7f0fb;
+  --color-neutral-soft: #eceef2;
+
+  /* Tag colours, one for each name in TAG_COLORS. */
+  --color-tag-gray: #6b7280;
+  --color-tag-red: #d13c3c;
+  --color-tag-orange: #d9691e;
+  --color-tag-yellow: #c99a10;
+  --color-tag-green: #2f9e5b;
+  --color-tag-teal: #17938f;
+  --color-tag-blue: #2f74d0;
+  --color-tag-violet: #7a5ae0;
 
   --radius-control: 6px;
   --radius-card: 10px;
+  --shadow-overlay: 0 12px 32px -8px rgb(23 26 33 / 0.22), 0 2px 6px rgb(23 26 33 / 0.08);
 }
 
 @layer base {

@@ -1,11 +1,29 @@
-import { API_PREFIX } from '@deskora/shared';
-import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
-
-const apiOrigin = (import.meta.env.VITE_API_URL as string | undefined) || window.location.origin;
+import type { ApiSuccess } from '@deskora/shared';
+import { createApi } from '@reduxjs/toolkit/query/react';
+import { baseQuery } from './base-query';
 
 /** Each feature adds its own endpoints with baseApi.injectEndpoints(). */
 export const baseApi = createApi({
   reducerPath: 'api',
-  baseQuery: fetchBaseQuery({ baseUrl: `${apiOrigin}${API_PREFIX}`, credentials: 'include' }),
+  baseQuery,
+  tagTypes: [
+    'Me',
+    'Session',
+    'Workspace',
+    'Member',
+    'Invitation',
+    'Team',
+    'Category',
+    'Tag',
+    'Customer',
+    'Ticket',
+    'TicketList',
+    'Activity',
+  ],
+  // Going back to a page shows the saved data at once and checks for newer data.
+  refetchOnMountOrArgChange: 5,
+  refetchOnReconnect: true,
   endpoints: () => ({}),
 });
+
+export const unwrap = <T>(response: ApiSuccess<T>): T => response.data;

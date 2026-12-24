@@ -161,6 +161,8 @@ export interface WorkspaceSummary {
   slug: string;
   status: OrganizationStatus;
   role: Role;
+  /** The caller's own member ID here, for "Assign to me". */
+  membershipId: string;
 }
 
 export interface Workspace extends WorkspaceSummary {

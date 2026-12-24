@@ -1,25 +1,32 @@
+import { LoaderCircle } from 'lucide-react';
 import type { ComponentProps } from 'react';
+import { buttonClass, type ButtonLook } from './button-styles';
 
-const VARIANTS = {
-  primary: 'bg-accent text-white hover:bg-accent-hover',
-  secondary: 'border border-line bg-surface text-ink hover:bg-canvas',
-};
-
-interface ButtonProps extends ComponentProps<'button'> {
-  variant?: keyof typeof VARIANTS;
+interface ButtonProps extends ComponentProps<'button'>, ButtonLook {
+  /** Shows a spinner and blocks a second click. */
+  busy?: boolean;
 }
 
 export function Button({
-  variant = 'primary',
+  variant,
+  size,
+  busy = false,
   type = 'button',
   className = '',
+  disabled,
+  children,
   ...props
 }: ButtonProps) {
   return (
     <button
       type={type}
-      className={`rounded-control inline-flex h-9 cursor-pointer items-center justify-center px-3 font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 ${VARIANTS[variant]} ${className}`}
+      disabled={disabled || busy}
+      aria-busy={busy || undefined}
+      className={`${buttonClass({ variant, size })} ${className}`}
       {...props}
-    />
+    >
+      {busy && <LoaderCircle aria-hidden className="size-4 animate-spin" />}
+      {children}
+    </button>
   );
 }
