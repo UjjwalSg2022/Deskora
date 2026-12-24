@@ -100,7 +100,7 @@ The tenant.
 | `status` | `active`, `suspended`, `pending_deletion` | Yes | Default `active` |
 | `purgeAt` | Date | No | Set to 30 days after a delete request |
 | `defaultTeamId` | ObjectId, `teams` | Yes | Set in the creation transaction |
-| `businessHours` | List of `{ weekday, start, end }` | Yes | Default Monday to Friday, 09:00 to 18:00; no overlaps |
+| `businessHours` | List of `{ weekday, start, end }` | Yes | Default Monday to Friday, 09:00 to 18:00; no overlaps. `weekday` is 1 for Monday to 7 for Sunday |
 | `settings.adminsCanManageSla` | Boolean | Yes | Default true |
 | `settings.portalEnabled` | Boolean | Yes | Default true |
 | `settings.autoCloseDays` | Number | Yes | 1 to 30, default 7 |
@@ -161,7 +161,7 @@ A user’s role and teams in one organization.
 | `role` | `owner`, `admin`, `agent` | Yes |  |
 | `teamIds` | List of ObjectId, `teams` | Yes | Agents need at least one |
 | `status` | `active`, `suspended`, `removed` | Yes | Default `active` |
-| `notificationPreferences` | Map of type to `{ inApp, email }` | Yes | Defaults per type |
+| `notificationPreferences` | Map of type to `{ inApp, email }` | Yes | Defaults per type; added in Phase 7 |
 | `joinedAt`, `removedAt` | Date | Joined only |  |
 
 - **Indexes:** unique `{ organizationId, userId }`; `{ userId, status }`; `{ organizationId, teamIds, status }`; unique `{ organizationId }` where `role` is `owner`, which guarantees one owner.
@@ -179,8 +179,8 @@ A user’s role and teams in one organization.
 | `status` | `pending`, `accepted`, `revoked` | Yes | Expiry is judged by `expiresAt` |
 | `expiresAt` | Date | Yes | 7 days |
 
-- **Indexes:** unique `{ tokenHash }`; unique `{ organizationId, email }` where `status` is `pending`; `{ organizationId, status, createdAt }`.
-- **Lifecycle:** kept for one year, then purged. Inviting again over an expired invitation renews the same record.
+- **Indexes:** unique `{ tokenHash }`; unique `{ organizationId, email }` where `status` is `pending`; `{ organizationId, status, createdAt }`; TTL on `{ expiresAt }`, one year later.
+- **Lifecycle:** deleted by a TTL index one year after `expiresAt`. Inviting again over an expired invitation renews the same record.
 
 ### teams
 

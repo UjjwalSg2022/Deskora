@@ -1,0 +1,57 @@
+import { z } from 'zod';
+
+// Field rules used by more than one schema. This file is not exported from the package.
+
+/** Emails are compared and stored trimmed and in lowercase. */
+export const email = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .pipe(z.email('Enter a valid email address.').max(254, 'Enter a valid email address.'));
+
+export const personName = z
+  .string()
+  .trim()
+  .min(2, 'Enter at least 2 characters.')
+  .max(80, 'Enter at most 80 characters.');
+
+/** The rule for choosing a password. The server also refuses common passwords. */
+export const newPassword = z
+  .string()
+  .min(10, 'Use at least 10 characters.')
+  .max(128, 'Use at most 128 characters.');
+
+/** For checking an existing password. The limit only stops huge inputs from being hashed. */
+export const existingPassword = z.string().min(1, 'Enter your password.').max(128, 'Too long.');
+
+export const oneTimeToken = z
+  .string()
+  .min(1, 'The link is incomplete.')
+  .max(200, 'The link is damaged.');
+
+export const timezone = z.string().refine(isTimezone, 'Choose a timezone such as Asia/Kolkata.');
+
+/** Accepts IANA names only. Intl alone would also accept offsets such as +05:30. */
+function isTimezone(value: string): boolean {
+  if (!/^[A-Za-z]/.test(value)) return false;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const objectId = z.string().regex(/^[0-9a-f]{24}$/, 'This ID is not valid.');
+
+/** IDs without repeats, so services can compare how many were asked for and found. */
+export const objectIds = (max: number) =>
+  z
+    .array(objectId)
+    .max(max, `Choose at most ${max}.`)
+    .transform((ids) => [...new Set(ids)]);
+
+/** A PATCH body that changes nothing is a mistake in the caller. */
+export const hasChanges = (input: object) =>
+  Object.values(input).some((value) => value !== undefined);
+export const NO_CHANGES = { message: 'Send at least one field to change.' };

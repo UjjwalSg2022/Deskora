@@ -1,13 +1,17 @@
 import type {
   ApiSuccess,
   ChangePasswordInput,
+  CurrentUser,
   EmailOnlyInput,
   LoginInput,
+  RefreshInput,
   RefreshResult,
   RegisterInput,
   ResetPasswordInput,
   SessionSummary,
   SignInResult,
+  SwitchWorkspaceInput,
+  SwitchWorkspaceResult,
   UpdateProfileInput,
   UserProfile,
   VerifyEmailInput,
@@ -28,7 +32,7 @@ export interface AuthControllerDependencies {
   forgetFailedLogins: (req: Request, email: string) => void;
 }
 
-const clientOf = (req: Pick<Request, 'get' | 'ip'>): sessions.ClientInfo => ({
+export const clientOf = (req: Pick<Request, 'get' | 'ip'>): sessions.ClientInfo => ({
   userAgent: req.get('User-Agent'),
   ip: req.ip,
 });
@@ -36,9 +40,9 @@ const clientOf = (req: Pick<Request, 'get' | 'ip'>): sessions.ClientInfo => ({
 export function createAuthController(dependencies: AuthControllerDependencies) {
   const { service, cookie, forgetFailedLogins } = dependencies;
 
-  function sendSignedIn(res: Response, { accessToken, refreshToken, user }: SignedIn): void {
+  function sendSignedIn(res: Response, { result, refreshToken }: SignedIn): void {
     cookie.set(res, refreshToken);
-    res.json({ data: { accessToken, user } } satisfies ApiSuccess<SignInResult>);
+    res.json({ data: result } satisfies ApiSuccess<SignInResult>);
   }
 
   const register: Body<RegisterInput> = async (req, res) => {
@@ -59,11 +63,14 @@ export function createAuthController(dependencies: AuthControllerDependencies) {
     sendSignedIn(res, await service.login(req.body, clientOf(req)));
   };
 
-  const refresh: RequestHandler = async (req, res) => {
+  const refresh: Body<RefreshInput> = async (req, res) => {
     try {
-      const { accessToken, refreshToken } = await service.refresh(cookie.read(req));
+      const { refreshToken, ...result } = await service.refresh(
+        cookie.read(req),
+        req.body.organizationId,
+      );
       if (refreshToken) cookie.set(res, refreshToken);
-      res.json({ data: { accessToken } } satisfies ApiSuccess<RefreshResult>);
+      res.json({ data: result } satisfies ApiSuccess<RefreshResult>);
     } catch (error) {
       if (error instanceof AppError) cookie.clear(res);
       throw error;
@@ -92,9 +99,15 @@ export function createAuthController(dependencies: AuthControllerDependencies) {
     res.status(204).end();
   };
 
-  const getProfile: RequestHandler = async (req, res) => {
-    const user = await service.getProfile(authOf(req).userId);
-    res.json({ data: user } satisfies ApiSuccess<UserProfile>);
+  const switchWorkspace: Body<SwitchWorkspaceInput> = async (req, res) => {
+    const result = await service.switchWorkspace(authOf(req), req.body.organizationId);
+    res.json({ data: result } satisfies ApiSuccess<SwitchWorkspaceResult>);
+  };
+
+  const getCurrentUser: RequestHandler = async (req, res) => {
+    const { userId, organizationId } = authOf(req);
+    const current = await service.getCurrentUser(userId, organizationId);
+    res.json({ data: current } satisfies ApiSuccess<CurrentUser>);
   };
 
   const updateProfile: Body<UpdateProfileInput> = async (req, res) => {
@@ -129,7 +142,8 @@ export function createAuthController(dependencies: AuthControllerDependencies) {
     forgotPassword,
     resetPassword,
     changePassword,
-    getProfile,
+    switchWorkspace,
+    getCurrentUser,
     updateProfile,
     listSessions,
     endSession,

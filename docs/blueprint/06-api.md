@@ -120,9 +120,10 @@ Agents who call the member list get only `id`, `name`, `teams` and `presence`. T
 | DELETE `/auth/sessions` | User | None | 204; ends all but the current one | None |
 
 - Passwords are 10 to 128 characters and are checked against a list of common passwords.
-- `workspaces`, `activeWorkspaceId` and `permissions` in these answers, `organizationId` in the refresh request, and `/auth/switch-workspace` need organizations, so they arrive in Phase 3.
+- `/auth/me` returns `user`, `workspaces`, `activeWorkspaceId` and `permissions`. `/auth/verify-email` returns the same as login.
+- Login opens the workspace used last, or else the oldest one that is active. `/auth/refresh` with an `organizationId` that is no longer available answers 200 with `activeWorkspaceId: null`, and never picks another workspace.
 - Answers with status 202 have the body `{ "data": null }`.
-- `/auth/verify-email` also returns `user`, like login. `/auth/refresh` and `/auth/logout` return 403 `FORBIDDEN` without the right `Origin` and `X-Deskora-Client` headers.
+- `/auth/refresh` and `/auth/logout` return 403 `FORBIDDEN` without the right `Origin` and `X-Deskora-Client` headers.
 - `EMAIL_NOT_VERIFIED` is returned only after a correct password, so it does not reveal which emails exist.
 
 ## Workspaces, members and invitations
@@ -141,7 +142,7 @@ For every `/workspaces/:id/...` route, `:id` must equal the organization in the 
 | POST `/workspaces/:id/restore` | `org.delete` | None | 200 workspace | 409 `NOT_PENDING_DELETION` |
 | POST `/workspaces/:id/transfer-ownership` | `org.transfer` | `membershipId`, `password` | 200; the old owner becomes admin | 401 `INVALID_CREDENTIALS` |
 | GET `/workspaces/:id/members` | `members.read` | Query `search?`, `role?`, `teamId?`, `status?`, `page?`, `limit?` | 200 Member list | None |
-| PATCH `/workspaces/:id/members/:membershipId` | `members.manage` | `role?`, `teamIds?`, `status?` | 200 Member | 409 `OWNER_PROTECTED`, 409 `CANNOT_CHANGE_SELF` |
+| PATCH `/workspaces/:id/members/:membershipId` | `members.manage` | `role?`, `teamIds?`, `status?` | 200 Member | 409 `OWNER_PROTECTED`, 409 `CANNOT_CHANGE_SELF`, 409 `AGENT_NEEDS_TEAM` |
 | DELETE `/workspaces/:id/members/:membershipId` | `members.manage` | None | 204; their unresolved tickets become unassigned | Same as above |
 | POST `/workspaces/:id/leave` | `org.read` | None | 204 | 409 `OWNER_PROTECTED` |
 | GET `/workspaces/:id/invitations` | `members.invite` | Query `status?` | 200 list | None |
@@ -153,6 +154,10 @@ For every `/workspaces/:id/...` route, `:id` must equal the organization in the 
 
 - Changing, inviting or removing an admin also needs `members.manage_admins`.
 - When the invited email already has an account, that person must be signed in to accept.
+- Accepting returns the same body as login, opened in the new workspace. New people also get the refresh cookie.
+- The member list leaves out removed members unless `status=removed` is asked for. `presence` is added in Phase 6.
+- An ID in a body that is not in this workspace returns 422, whether or not it exists elsewhere.
+- An admin who becomes an agent and has no team is put in the default team.
 - One-time tokens are sent in the body, so they do not end up in server logs.
 
 ## Teams, categories and tags
@@ -160,11 +165,11 @@ For every `/workspaces/:id/...` route, `:id` must equal the organization in the 
 | Endpoint | Access | Request | Success | Extra errors |
 | --- | --- | --- | --- | --- |
 | GET `/teams` | `teams.read` | Query `includeArchived?` | 200 teams with member counts | None |
-| POST `/teams` | `teams.manage` | `name`, `description?`, `membershipIds?`, `leadMembershipId?` | 201 team | 409 `NAME_TAKEN` |
+| POST `/teams` | `teams.manage` | `name`, `description?`, `membershipIds?`, `leadMembershipId?` | 201 team | 409 `NAME_TAKEN`, 409 `LEAD_NOT_IN_TEAM` |
 | GET `/teams/:id` | `teams.read` | None | 200 team with members | None |
 | PATCH `/teams/:id` | `teams.manage` | `name?`, `description?`, `leadMembershipId?` | 200 team | 409 `NAME_TAKEN`, 409 `LEAD_NOT_IN_TEAM` |
 | PUT `/teams/:id/members` | `teams.manage` | `membershipIds` | 200 team | 409 `AGENT_NEEDS_TEAM` |
-| POST `/teams/:id/archive` | `teams.manage` | `moveTicketsToTeamId` | 200 team | 409 `DEFAULT_TEAM`, 409 `AGENT_NEEDS_TEAM` |
+| POST `/teams/:id/archive` | `teams.manage` | None; `moveTicketsToTeamId` from Phase 4 | 200 team | 409 `DEFAULT_TEAM`, 409 `AGENT_NEEDS_TEAM` |
 | GET `/categories` | `taxonomy.read` | Query `includeArchived?` | 200 list | None |
 | POST `/categories` | `taxonomy.manage` | `name`, `defaultTeamId?`, `slaPolicyId?`, `visibleInPortal?` | 201 category | 409 `NAME_TAKEN` |
 | PATCH `/categories/:id` | `taxonomy.manage` | Any of the above, `archived?` | 200 category | 409 `NAME_TAKEN` |
@@ -339,7 +344,7 @@ Counters live in Redis. If Redis is down, normal routes continue, and login and 
 | --- | --- |
 | Login | 5 failures per account and IP in 15 minutes; a password reset clears it |
 | Login, verify email, reset password | 20 failures per IP in 15 minutes, counted together |
-| Change password | 5 failures per person in 15 minutes |
+| Change password, delete workspace, transfer ownership | 5 failures per person in 15 minutes, counted together |
 | Register, forgot password, resend | 5 per IP per hour on each route; 3 per email per hour over all of them |
 | Refresh | 30 per session per 15 minutes |
 | Authenticated API | 300 per minute per person |
@@ -347,6 +352,8 @@ Counters live in Redis. If Redis is down, normal routes continue, and login and 
 | Posting messages | 30 per minute per person |
 | Uploads | 20 per 10 minutes per person |
 | Public articles | 120 per minute per IP |
-| Invitations | 50 per workspace per day |
+| Invitations and resends | 50 per workspace per day; 5 per invited person in one workspace per day |
+| Opening or accepting an invitation | 20 failures per IP in 15 minutes |
+| Creating workspaces | 10 per person per day |
 
 Phase 12 adds `/canned-responses`, `/exports` and `/billing`. They are not specified yet, so that they can reflect what the MVP teaches us.

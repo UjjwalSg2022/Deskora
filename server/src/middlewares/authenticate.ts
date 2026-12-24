@@ -1,12 +1,9 @@
 import type { Request, RequestHandler } from 'express';
-import type { AccessTokens } from '../modules/auth/access-token';
+import type { AccessClaims, AccessTokens } from '../modules/auth/access-token';
 import * as sessions from '../modules/auth/session.service';
 import { AppError } from '../utils/app-error';
 
-export interface AuthContext {
-  userId: string;
-  sessionId: string;
-}
+export type AuthContext = AccessClaims;
 
 declare global {
   // Express offers no other way to add a typed field to every request.
@@ -31,6 +28,12 @@ export function authenticate(accessTokens: AccessTokens): RequestHandler {
     req.auth = claims;
     next();
   };
+}
+
+/** For routes that also work without signing in. A token that is sent must still be valid. */
+export function authenticateIfPresent(accessTokens: AccessTokens): RequestHandler {
+  const required = authenticate(accessTokens);
+  return (req, res, next) => (req.get('Authorization') ? required(req, res, next) : next());
 }
 
 /** For handlers behind authenticate(). */

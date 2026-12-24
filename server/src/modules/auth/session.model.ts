@@ -19,6 +19,8 @@ const sessionSchema = new Schema(
     // Customers get sessions in Phase 8.
     principalType: { type: String, enum: ['user'], required: true },
     principalId: { type: Schema.Types.ObjectId, required: true },
+    // The workspace opened last in this browser. The next login starts there.
+    lastOrganizationId: { type: Schema.Types.ObjectId, default: null },
     tokenHash: { type: String, required: true },
     previousTokenHash: { type: String },
     rotatedAt: { type: Date, required: true },

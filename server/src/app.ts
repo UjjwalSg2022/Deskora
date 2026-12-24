@@ -5,11 +5,23 @@ import type { Logger } from 'pino';
 import type { Env } from './config/env';
 import type { Mailer } from './config/mailer';
 import { errorHandler, notFoundHandler } from './middlewares/errors';
+import { createGuards } from './middlewares/guards';
 import { createRateLimit } from './middlewares/rate-limit';
 import { requestLogger } from './middlewares/request-logger';
 import { securityMiddleware } from './middlewares/security';
+import { createAccessTokens } from './modules/auth/access-token';
 import { authRoutes } from './modules/auth/auth.routes';
+import { createAuthService } from './modules/auth/auth.service';
+import { createRefreshCookie } from './modules/auth/refresh-cookie';
 import { healthRoutes, type ReadinessChecks } from './modules/health/health.routes';
+import {
+  publicInvitationRoutes,
+  workspaceInvitationRoutes,
+} from './modules/invitations/invitation.routes';
+import { createInvitationService } from './modules/invitations/invitation.service';
+import { memberRoutes } from './modules/memberships/member.routes';
+import { workspaceRoutes } from './modules/organizations/workspace.routes';
+import { teamRoutes } from './modules/teams/team.routes';
 import type { Background } from './utils/background';
 
 export interface AppDependencies {
@@ -19,6 +31,32 @@ export interface AppDependencies {
   mailer: Mailer;
   background: Background;
   readinessChecks: ReadinessChecks;
+}
+
+/**
+ * Every feature with the path it is mounted at. The isolation tests read this list, and
+ * fail if it holds a route they do not know.
+ */
+export function featureRoutes(dependencies: AppDependencies): [path: string, router: Router][] {
+  const { env, logger, redis, mailer, background } = dependencies;
+  const accessTokens = createAccessTokens(env.JWT_STAFF_SECRET);
+  const cookie = createRefreshCookie({ secure: env.NODE_ENV === 'production' });
+  const sending = { mailer, background, appUrl: env.APP_URL };
+  const auth = createAuthService({ accessTokens, ...sending });
+  const shared = { guards: createGuards({ accessTokens, redis, logger }), redis, logger };
+  const invitations = { ...shared, service: createInvitationService(sending) };
+
+  return [
+    [
+      '/auth',
+      authRoutes({ ...shared, allowedOrigins: env.ALLOWED_ORIGINS, service: auth, cookie }),
+    ],
+    ['/workspaces', workspaceRoutes(shared)],
+    ['/workspaces', memberRoutes(shared)],
+    ['/workspaces', workspaceInvitationRoutes(invitations)],
+    ['/invitations', publicInvitationRoutes({ ...invitations, accessTokens, auth, cookie })],
+    ['/teams', teamRoutes(shared)],
+  ];
 }
 
 /**
@@ -40,7 +78,7 @@ export function createApp(dependencies: AppDependencies): Express {
   // Signed-in people also have their own limit of 300.
   api.use(createRateLimit({ redis, logger, name: 'api', windowMs: 60_000, limit: 1_000 }));
   api.use(express.json({ limit: '100kb' }));
-  api.use('/auth', authRoutes(dependencies));
+  for (const [path, router] of featureRoutes(dependencies)) api.use(path, router);
 
   app.use(API_PREFIX, api);
   app.use(notFoundHandler);

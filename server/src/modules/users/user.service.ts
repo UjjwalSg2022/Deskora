@@ -1,16 +1,22 @@
 import type { UserProfile } from '@deskora/shared';
-import { mongo } from 'mongoose';
+import { isDuplicateKey } from '../../utils/mongo-errors';
 import { verifyPassword } from '../../utils/password';
 import type { UserDocument } from './user.model';
 import * as repository from './user.repository';
 
 export type { UserDocument } from './user.model';
-export { confirmEmail, findByEmail, findById, setPassword, updateProfile } from './user.repository';
+export {
+  confirmEmail,
+  findByEmail,
+  findById,
+  findNames,
+  hasVerifiedAccount,
+  searchPage,
+  setPassword,
+  updateProfile,
+} from './user.repository';
 
 const UNVERIFIED_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
-
-const isDuplicateKey = (error: unknown) =>
-  error instanceof mongo.MongoServerError && error.code === 11_000;
 
 /** The fields a person may see about themselves. */
 export const toProfile = (user: UserDocument): UserProfile => ({
@@ -42,6 +48,19 @@ export async function registerUnverified(input: {
     // Either the account is verified, or another sign-up was saved a moment ago.
     return repository.saveUnverified(user, { insert: false });
   }
+}
+
+/**
+ * For someone who opened a link sent to this email, which proves that it is theirs.
+ * Returns null if a verified account already uses it.
+ */
+export async function registerVerified(input: {
+  name: string;
+  email: string;
+  passwordHash: string;
+}): Promise<UserDocument | null> {
+  if (await repository.hasVerifiedAccount(input.email)) return null;
+  return repository.saveVerified({ ...input, passwordChangedAt: new Date() });
 }
 
 export async function checkPasswordByEmail(

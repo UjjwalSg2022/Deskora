@@ -1,5 +1,6 @@
 import { hash, verify, type Options } from '@node-rs/argon2';
 import { dictionary } from '@zxcvbn-ts/language-common';
+import { AppError } from './app-error';
 
 // Argon2id is this library's default algorithm. The numbers are the OWASP minimum:
 // 19 MiB of memory, 2 passes, 1 lane.
@@ -7,7 +8,13 @@ const ARGON2_OPTIONS: Options = { memoryCost: 19_456, timeCost: 2, parallelism: 
 
 const commonPasswords = new Set(dictionary['passwords-common']);
 
-export const isCommonPassword = (password: string) => commonPasswords.has(password.toLowerCase());
+/** `path` is the name of the form field, so the error appears next to it. */
+export function refuseCommonPassword(password: string, path: string): void {
+  if (!commonPasswords.has(password.toLowerCase())) return;
+  throw new AppError('VALIDATION_ERROR', 'Some fields need attention.', [
+    { path, message: 'This password is too common. Choose another one.' },
+  ]);
+}
 
 // The same letter can be typed as different Unicode sequences on different
 // keyboards. Normalizing makes them the same password.
