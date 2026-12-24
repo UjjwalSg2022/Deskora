@@ -1,8 +1,12 @@
 import { scoped, toId } from '../../tenancy/scoped';
 import type { TenantContext } from '../../tenancy/tenant-context';
+import type { Change } from '../../utils/changes';
+import { staffActor } from '../../tenancy/history-fields';
 import { AuditLogModel } from './audit-log.model';
 
 const LIFETIME_MS = 365 * 24 * 60 * 60 * 1000;
+
+export { changesBetween } from '../../utils/changes';
 
 export type AuditAction =
   | 'workspace.created'
@@ -24,18 +28,27 @@ export type AuditAction =
   | 'team.created'
   | 'team.updated'
   | 'team.members_changed'
-  | 'team.archived';
-
-export interface AuditChange {
-  field: string;
-  from: unknown;
-  to: unknown;
-}
+  | 'team.archived'
+  | 'category.created'
+  | 'category.updated'
+  | 'tag.created'
+  | 'tag.updated'
+  | 'tag.deleted'
+  | 'customer.blocked'
+  | 'customer.unblocked'
+  | 'customer.anonymised'
+  | 'ticket.deleted'
+  | 'ticket.restored';
 
 export interface AuditEvent {
   action: AuditAction;
-  target: { type: 'workspace' | 'invitation' | 'member' | 'team'; id: string; label: string };
-  changes?: AuditChange[];
+  target: {
+    type:
+      'workspace' | 'invitation' | 'member' | 'team' | 'category' | 'tag' | 'customer' | 'ticket';
+    id: string;
+    label: string;
+  };
+  changes?: Change[];
 }
 
 /**
@@ -47,21 +60,11 @@ export async function record(
   { action, target, changes }: AuditEvent,
 ): Promise<void> {
   await scoped(AuditLogModel, tenant).create({
-    actor: { kind: 'staff', id: toId(tenant.membershipId) },
+    actor: staffActor(tenant),
     action,
     target: { ...target, id: toId(target.id) },
     ...(changes?.length && { changes: changes as never }),
     ...tenant.origin,
     expiresAt: new Date(Date.now() + LIFETIME_MS),
   });
-}
-
-/** The fields whose value differs, for an audit entry. */
-export function changesBetween(
-  before: Record<string, unknown>,
-  after: Record<string, unknown>,
-): AuditChange[] {
-  return Object.keys(after)
-    .filter((field) => JSON.stringify(before[field]) !== JSON.stringify(after[field]))
-    .map((field) => ({ field, from: before[field], to: after[field] }));
 }

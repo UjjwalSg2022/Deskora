@@ -1,0 +1,251 @@
+import {
+  TICKET_PRIORITIES,
+  UNRESOLVED_STATUSES,
+  type ListTicketsQuery,
+  type TicketActivityType,
+  type TicketPriority,
+  type TicketStatus,
+} from '@deskora/shared';
+import mongoose, { type Types } from 'mongoose';
+import type { Actor } from '../../tenancy/history-fields';
+import { anyId, anyOf, scoped, toId } from '../../tenancy/scoped';
+import type { TenantContext, TenantScope } from '../../tenancy/tenant-context';
+import type { Change } from '../../utils/changes';
+import { isDuplicateKey } from '../../utils/mongo-errors';
+import { CounterModel } from './counter.model';
+import { TicketActivityModel, type TicketActivityDocument } from './ticket-activity.model';
+import { TicketModel, type TicketDocument, type TicketFields } from './ticket.model';
+
+const FIRST_NUMBER = 1001;
+
+const tickets = (tenant: TenantScope) => scoped(TicketModel, tenant);
+const activities = (tenant: TenantScope) => scoped(TicketActivityModel, tenant);
+const unresolved = () => ({ status: anyOf<TicketStatus>([...UNRESOLVED_STATUSES]) });
+
+export const rankOf = (priority: TicketPriority) => TICKET_PRIORITIES.indexOf(priority) + 1;
+
+/**
+ * The tickets this person may see: all of them for owners and admins, and for agents those
+ * assigned to them or to one of their teams. Every read for a person starts with this.
+ */
+const visibleTo = ({ role, membershipId, teamIds }: TenantContext) =>
+  role === 'agent'
+    ? { $or: [{ assignedAgentId: toId(membershipId) }, { assignedTeamId: anyId(teamIds) }] }
+    : {};
+
+/**
+ * Takes the next number. Call it before the transaction: inside one, every new ticket of
+ * the organization would wait for the one before it. A failed creation leaves a gap.
+ */
+export async function nextNumber(tenant: TenantScope): Promise<number> {
+  const counters = scoped(CounterModel, tenant);
+  const raise = () => counters.updateOne({ key: 'ticket' }, { $inc: { value: 1 } });
+  const raised = await raise();
+  if (raised) return raised.value;
+  try {
+    return (await counters.create({ key: 'ticket', value: FIRST_NUMBER })).value;
+  } catch (error) {
+    if (!isDuplicateKey(error)) throw error;
+    // Another first ticket created the counter a moment ago.
+    return (await raise())!.value;
+  }
+}
+
+export type NewTicket = Pick<
+  TicketFields,
+  | 'number'
+  | 'subject'
+  | 'description'
+  | 'customerId'
+  | 'assignedTeamId'
+  | 'assignedAgentId'
+  | 'categoryId'
+  | 'tagIds'
+  | 'priority'
+  | 'channel'
+> & { createdBy: Actor };
+
+export const create = (tenant: TenantScope, fields: NewTicket) =>
+  tickets(tenant).create({
+    ...fields,
+    priorityRank: rankOf(fields.priority),
+  }) as Promise<TicketDocument>;
+
+export const findVisible = (tenant: TenantContext, id: string) =>
+  tickets(tenant)
+    .findOne({ _id: toId(id), deletedAt: null, ...visibleTo(tenant) })
+    .exec() as Promise<TicketDocument | null>;
+
+export const findDeletedOrNot = (tenant: TenantContext, id: string) =>
+  tickets(tenant)
+    .findOne({ _id: toId(id), ...visibleTo(tenant) })
+    .exec() as Promise<TicketDocument | null>;
+
+/** Saves only if nobody changed the ticket since it was read, and raises the version. */
+export const update = (
+  tenant: TenantScope,
+  { id, version }: { id: string; version: number },
+  changes: Partial<Record<keyof TicketFields | 'metrics.resolutionMinutes', unknown>>,
+) =>
+  tickets(tenant).updateOne(
+    { _id: toId(id), version },
+    { $set: changes, $inc: { version: 1 } },
+  ) as Promise<TicketDocument | null>;
+
+function searchFilter(q: string) {
+  const number = /^#(\d{1,9})$/.exec(q)?.[1];
+  return number ? { number: Number(number) } : { $text: mongoose.trusted({ $search: q }) };
+}
+
+function listFilter(tenant: TenantContext, query: ListTicketsQuery) {
+  const { assignedAgentId: agent, createdFrom, createdTo } = query;
+  const byId = (field: string, id: string | undefined) => (id ? { [field]: toId(id) } : {});
+  return {
+    ...visibleTo(tenant),
+    deletedAt: query.deleted ? mongoose.trusted({ $ne: null }) : null,
+    ...(query.q && searchFilter(query.q)),
+    ...(query.status && { status: anyOf(query.status) }),
+    ...(query.priority && { priority: anyOf(query.priority) }),
+    ...(agent && {
+      assignedAgentId:
+        agent === 'unassigned' ? null : toId(agent === 'me' ? tenant.membershipId : agent),
+    }),
+    ...byId('assignedTeamId', query.assignedTeamId),
+    ...byId('categoryId', query.categoryId),
+    ...byId('tagIds', query.tagId),
+    ...byId('customerId', query.customerId),
+    ...((createdFrom ?? createdTo) && {
+      createdAt: mongoose.trusted({
+        ...(createdFrom && { $gte: new Date(createdFrom) }),
+        ...(createdTo && { $lte: new Date(createdTo) }),
+      }),
+    }),
+  };
+}
+
+export async function listPage(
+  tenant: TenantContext,
+  query: ListTicketsQuery,
+): Promise<{ tickets: TicketDocument[]; total: number }> {
+  const { sort, page, limit } = query;
+  const direction = sort.startsWith('-') ? -1 : 1;
+  const [found, total] = await Promise.all([
+    tickets(tenant)
+      .find(listFilter(tenant, query))
+      .select('-description')
+      .sort({ [sort.replace('-', '')]: direction, _id: direction })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .exec() as unknown as Promise<TicketDocument[]>,
+    tickets(tenant).count(listFilter(tenant, query)),
+  ]);
+  return { tickets: found, total };
+}
+
+export async function countByStatus(
+  tenant: TenantContext,
+  { customerId }: { customerId?: string } = {},
+): Promise<Map<TicketStatus, number>> {
+  const rows = await tickets(tenant).aggregate<{ _id: TicketStatus; count: number }>(
+    {
+      ...visibleTo(tenant),
+      deletedAt: null,
+      ...(customerId && { customerId: toId(customerId) }),
+    },
+    { $group: { _id: '$status', count: { $sum: 1 } } },
+  );
+  return new Map(rows.map((row) => [row._id, row.count]));
+}
+
+export const countUnresolved = (tenant: TenantContext, assignedAgentId: string | null) =>
+  tickets(tenant).count({
+    ...visibleTo(tenant),
+    ...unresolved(),
+    deletedAt: null,
+    assignedAgentId: assignedAgentId && toId(assignedAgentId),
+  });
+
+export const distinctCustomerIds = async (tenant: TenantContext): Promise<string[]> =>
+  (await tickets(tenant).distinct('customerId', { ...visibleTo(tenant), deletedAt: null })).map(
+    String,
+  );
+
+export const existsForCustomer = async (tenant: TenantContext, customerId: string) =>
+  (await tickets(tenant).count({
+    ...visibleTo(tenant),
+    deletedAt: null,
+    customerId: toId(customerId),
+  })) > 0;
+
+/** Not a change by a person, so neither the version nor the time of the last change moves. */
+export const pullTag = (tenant: TenantScope, tagId: string) =>
+  tickets(tenant).updateMany(
+    { tagIds: toId(tagId) },
+    { $pull: { tagIds: toId(tagId) } },
+    { timestamps: false },
+  );
+
+export const listUnresolved = (
+  tenant: TenantScope,
+  filter: { assignedAgentId?: string; assignedTeamId?: string },
+) =>
+  tickets(tenant)
+    .find({
+      ...unresolved(),
+      deletedAt: null,
+      ...(filter.assignedAgentId && { assignedAgentId: toId(filter.assignedAgentId) }),
+      ...(filter.assignedTeamId && { assignedTeamId: toId(filter.assignedTeamId) }),
+    })
+    .select('status assignedAgentId assignedTeamId')
+    .exec();
+
+/** Takes tickets from their agent. Nobody works on them now, so In Progress becomes Open. */
+export async function unassign(tenant: TenantScope, ids: string[]): Promise<void> {
+  const _id = anyId(ids);
+  await tickets(tenant).updateMany({ _id, status: 'in_progress' }, { $set: { status: 'open' } });
+  await tickets(tenant).updateMany(
+    { _id: anyId(ids) },
+    { $set: { assignedAgentId: null }, $inc: { version: 1 } },
+  );
+}
+
+export const moveToTeam = (tenant: TenantScope, ids: string[], teamId: string) =>
+  tickets(tenant).updateMany(
+    { _id: anyId(ids) },
+    { $set: { assignedTeamId: toId(teamId) }, $inc: { version: 1 } },
+  );
+
+export interface NewActivity {
+  ticketId: Types.ObjectId;
+  type: TicketActivityType;
+  actor: Actor;
+  changes?: Change[];
+}
+
+export const addActivities = (tenant: TenantScope, list: NewActivity[]) =>
+  activities(tenant).createMany(list as never[]);
+
+export interface ActivityPosition {
+  createdAt: Date;
+  id: string;
+}
+
+/** Newest first, starting after the given entry. */
+export const listActivities = (
+  tenant: TenantScope,
+  ticketId: string,
+  { after, limit }: { after?: ActivityPosition; limit: number },
+) =>
+  activities(tenant)
+    .find({
+      ticketId: toId(ticketId),
+      ...(after && {
+        $or: [
+          { createdAt: mongoose.trusted({ $lt: after.createdAt }) },
+          { createdAt: after.createdAt, _id: mongoose.trusted({ $lt: toId(after.id) }) },
+        ],
+      }),
+    })
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(limit)
+    .exec() as Promise<TicketActivityDocument[]>;

@@ -1,5 +1,6 @@
 import type { UpdateProfileInput } from '@deskora/shared';
 import mongoose from 'mongoose';
+import { escapeRegex } from '../../utils/escape-regex';
 import { UserModel, type UserDocument } from './user.model';
 
 export interface PendingUser {
@@ -86,8 +87,6 @@ export async function findNames(ids: string[]): Promise<Map<string, string>> {
   const users = await UserModel.find({ _id: anyOf(ids) }).select('name');
   return new Map(users.map((user) => [user.id, user.name]));
 }
-
-const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** One page of the given people, by name. An empty `search` matches everyone. */
 export async function searchPage(

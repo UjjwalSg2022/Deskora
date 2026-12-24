@@ -58,6 +58,6 @@ Two queries must work without knowing the organization first: listing your own m
 
 - There are no screens yet. The link in an invitation email opens "Page not found" until Phase 5.
 - A workspace is closed for 30 days after a delete request, but nothing erases it afterwards until the cleanup job of Phase 7. Until then the owner can still restore it after 30 days.
-- New workspaces do not get starter categories and an SLA policy yet. Phases 4 and 7 add them, also to workspaces that already exist.
-- `portalEnabled`, `autoCloseDays` and business hours are saved, but nothing uses them before Phases 4, 7 and 8.
+- New workspaces do not get an SLA policy yet. Phase 7 adds it, also to workspaces that already exist.
+- `portalEnabled`, `autoCloseDays` and business hours are saved, but nothing acts on them before Phases 7 and 8.
 - Only the operator can suspend a workspace, directly in the database.

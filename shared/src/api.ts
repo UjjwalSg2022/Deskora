@@ -13,6 +13,12 @@ export interface ApiPage<T> {
   meta: { page: number; limit: number; total: number; totalPages: number };
 }
 
+/** A list where new items keep arriving. The cursor marks where the next part starts. */
+export interface ApiCursorPage<T> {
+  data: T[];
+  meta: { nextCursor: string | null; hasMore: boolean };
+}
+
 export interface ApiErrorDetail {
   path: string;
   message: string;

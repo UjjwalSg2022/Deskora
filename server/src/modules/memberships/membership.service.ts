@@ -5,9 +5,11 @@
 export type { MembershipDocument } from './membership.model';
 export {
   addTeam,
+  claim,
   countByTeam,
   create,
   findActiveByUser,
+  findByIds,
   findByUser,
   findMember,
   listMembers,

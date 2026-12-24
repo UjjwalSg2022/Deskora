@@ -12,7 +12,8 @@ import { requirePermission, type TenantContext } from '../../tenancy/tenant-cont
 import { AppError } from '../../utils/app-error';
 import * as audit from '../audit-logs/audit-log.service';
 import * as invitations from '../invitations/invitation-records.service';
-import * as teams from '../teams/team.service';
+import * as teams from '../teams/team-records.service';
+import * as tickets from '../tickets/ticket-records.service';
 import * as users from '../users/user.service';
 import type { MembershipDocument } from './membership.model';
 import * as repository from './membership.repository';
@@ -122,6 +123,9 @@ export async function update(
     if (!after) throw notFound();
     const left = oldTeamIds.filter((teamId) => !teamIds.includes(teamId));
     await teams.clearLead(tenant, id, left);
+    // Tickets they can no longer work on go back to the team.
+    if (status === 'suspended') await tickets.releaseFrom(tenant, id);
+    else if (role === 'agent') await tickets.releaseFrom(tenant, id, teamIds);
     // Someone who lost this power should not have open invitations left behind.
     const lostPower = status === 'suspended' || (before.role === 'admin' && role === 'agent');
     if (lostPower) await invitations.revokeAllBy(tenant, id);
@@ -163,6 +167,7 @@ async function endMembership(
   await teams.clearLead(tenant, id, member.teamIds.map(String));
   await repository.update(tenant, id, { status: 'removed', teamIds: [], removedAt: new Date() });
   await invitations.revokeAllBy(tenant, id);
+  await tickets.releaseFrom(tenant, id);
   await audit.record(tenant, {
     action,
     target: { type: 'member', id, label: await nameOf(member) },

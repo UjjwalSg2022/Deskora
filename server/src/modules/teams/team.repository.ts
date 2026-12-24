@@ -15,6 +15,12 @@ export const list = (tenant: TenantScope, { includeArchived }: { includeArchived
 
 export const findById = (tenant: TenantScope, id: string) => teams(tenant).findOne(byId(id)).exec();
 
+/** Includes archived ones, because old tickets still show them. */
+export const findByIds = (tenant: TenantScope, ids: string[]) =>
+  teams(tenant)
+    .find({ _id: anyId(ids) })
+    .exec();
+
 export const findActive = (tenant: TenantScope, id: string) =>
   teams(tenant)
     .findOne({ ...byId(id), archivedAt: null })

@@ -265,7 +265,7 @@ A user’s role and teams in one organization.
 `resolvedAgentId` and `resolvedTeamId` are also stored, as optional references set at each resolution. Reports credit them, so a later reassignment does not change past results.
 
 - **Lifecycle:** a deleted ticket can be restored for 30 days, then it is purged with its messages, activity, reads, rating and files.
-- MongoDB text search matches whole words and stems, not parts of words. That is enough for the MVP, and Atlas Search can replace it later behind the same API.
+- MongoDB text search matches whole words, not parts of words. Its language is `none`, because tickets can be in any language, so `invoice` does not find `invoices`. That is enough for the MVP, and Atlas Search can replace it later behind the same API.
 
 ### ticketActivities
 

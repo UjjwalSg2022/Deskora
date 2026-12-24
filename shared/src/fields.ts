@@ -55,3 +55,8 @@ export const objectIds = (max: number) =>
 export const hasChanges = (input: object) =>
   Object.values(input).some((value) => value !== undefined);
 export const NO_CHANGES = { message: 'Send at least one field to change.' };
+
+/** Query parameters arrive as text. */
+export const pageNumber = z.coerce.number().int().min(1).max(10_000).default(1);
+export const pageLimit = z.coerce.number().int().min(1).max(100).default(25);
+export const cursorLimit = pageLimit;

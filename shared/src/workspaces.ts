@@ -8,6 +8,8 @@ import {
   objectId,
   objectIds,
   oneTimeToken,
+  pageLimit,
+  pageNumber,
   personName,
   timezone,
 } from './fields';
@@ -108,10 +110,6 @@ export const transferOwnershipSchema = z.strictObject({
   membershipId: objectId,
   password: existingPassword,
 });
-
-/** Query parameters arrive as text. */
-const pageNumber = z.coerce.number().int().min(1).max(10_000).default(1);
-const pageLimit = z.coerce.number().int().min(1).max(100).default(25);
 
 export const listMembersSchema = z.strictObject({
   search: z.string().trim().min(1).max(100).optional(),

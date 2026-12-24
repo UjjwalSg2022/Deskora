@@ -29,10 +29,16 @@ export const updateTeamSchema = z
   })
   .refine(hasChanges, NO_CHANGES);
 export const setTeamMembersSchema = z.strictObject({ membershipIds });
+export const archiveTeamSchema = z.strictObject({
+  /** Takes over the unresolved tickets, and the categories that send tickets here. */
+  moveTicketsToTeamId: objectId,
+});
 
 export type CreateTeamInput = z.infer<typeof createTeamSchema>;
 export type UpdateTeamInput = z.infer<typeof updateTeamSchema>;
 export type SetTeamMembersInput = z.infer<typeof setTeamMembersSchema>;
+
+export type ArchiveTeamInput = z.infer<typeof archiveTeamSchema>;
 
 export interface TeamRef {
   id: string;

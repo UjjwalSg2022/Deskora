@@ -21,7 +21,7 @@ import * as audit from '../audit-logs/audit-log.service';
 import * as authTokens from '../auth/auth-token.service';
 import * as memberships from '../memberships/membership.service';
 import * as organizations from '../organizations/organization.service';
-import * as teams from '../teams/team.service';
+import * as teams from '../teams/team-records.service';
 import * as users from '../users/user.service';
 import { createInvitationEmails } from './invitation.emails';
 import type { InvitationDocument } from './invitation.model';
