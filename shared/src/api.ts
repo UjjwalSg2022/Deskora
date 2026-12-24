@@ -7,6 +7,12 @@ export interface ApiSuccess<T> {
   data: T;
 }
 
+/** A list that is read page by page. */
+export interface ApiPage<T> {
+  data: T[];
+  meta: { page: number; limit: number; total: number; totalPages: number };
+}
+
 export interface ApiErrorDetail {
   path: string;
   message: string;

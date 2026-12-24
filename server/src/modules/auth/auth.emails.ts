@@ -1,33 +1,7 @@
-import type { EmailMessage } from '../../config/mailer';
-
-interface Content {
-  subject: string;
-  before: string;
-  link?: { label: string; url: string };
-  after: string;
-}
+import { renderEmail as render } from '../../utils/email-template';
 
 // No text here comes from a user. Otherwise a stranger could sign up with someone's email
 // and a "name" that is really an advert, and Deskora would deliver it.
-function render(to: string, { subject, before, link, after }: Content): EmailMessage {
-  const paragraph = (text: string) => `<p style="margin:0 0 16px">${text}</p>`;
-  return {
-    to,
-    subject,
-    text: ['Hello,', before, link?.url, after, 'Deskora'].filter(Boolean).join('\n\n'),
-    html: [
-      '<div style="font:16px/1.5 system-ui,sans-serif;color:#171a21;max-width:480px">',
-      paragraph('Hello,'),
-      paragraph(before),
-      link && paragraph(`<a href="${link.url}" style="color:#5145cd">${link.label}</a>`),
-      paragraph(after),
-      paragraph('Deskora'),
-      '</div>',
-    ]
-      .filter(Boolean)
-      .join('\n'),
-  };
-}
 
 /** `appUrl` is the address of the web app. */
 export function createAuthEmails(appUrl: string) {

@@ -1,6 +1,6 @@
 # Authentication
 
-How staff sign-in works, as built in Phase 2. The endpoints are listed in [blueprint/06-api.md](blueprint/06-api.md). Customers get their own login in Phase 8.
+How staff sign-in works, as built in Phase 2. The endpoints are listed in [blueprint/06-api.md](blueprint/06-api.md). Customers get their own login in Phase 8. The access token also names a workspace; [workspaces.md](workspaces.md) explains how that is checked.
 
 ## Two tokens
 

@@ -14,6 +14,7 @@ const revocation = (reason: RevokedReason) => ({
 });
 
 export interface NewSession {
+  lastOrganizationId: string | null;
   tokenHash: string;
   userAgent: string | undefined;
   ip: string | undefined;
@@ -87,4 +88,19 @@ export async function revokeAll(
     },
     revocation(reason),
   );
+}
+
+export async function setLastOrganization(id: string, organizationId: string): Promise<void> {
+  await SessionModel.updateOne({ _id: id }, { $set: { lastOrganizationId: organizationId } });
+}
+
+/** Ended sessions count too: logging out should not forget where someone was working. */
+export async function findLastOrganization(userId: string): Promise<string | undefined> {
+  const session = await SessionModel.findOne({
+    ...ownedBy(userId),
+    lastOrganizationId: mongoose.trusted({ $ne: null }),
+  })
+    .sort({ lastUsedAt: -1 })
+    .exec();
+  return session?.lastOrganizationId?.toString();
 }

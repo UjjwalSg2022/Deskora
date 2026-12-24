@@ -2,37 +2,37 @@ import {
   changePasswordSchema,
   emailOnlySchema,
   loginSchema,
+  refreshSchema,
   registerSchema,
   resetPasswordSchema,
+  switchWorkspaceSchema,
   updateProfileSchema,
   verifyEmailSchema,
 } from '@deskora/shared';
 import { Router, type Request } from 'express';
 import type { Redis } from 'ioredis';
 import type { Logger } from 'pino';
-import type { Env } from '../../config/env';
-import type { Mailer } from '../../config/mailer';
-import { authenticate, authOf } from '../../middlewares/authenticate';
+import { authOf } from '../../middlewares/authenticate';
 import { cookieGuard } from '../../middlewares/cookie-guard';
+import type { Guards } from '../../middlewares/guards';
 import { clientIp, createRateLimit, type RateLimitOptions } from '../../middlewares/rate-limit';
 import { validateBody } from '../../middlewares/validate';
-import type { Background } from '../../utils/background';
 import { sha256 } from '../../utils/secrets';
-import { createAccessTokens } from './access-token';
 import { createAuthController } from './auth.controller';
-import { createAuthService } from './auth.service';
-import { createRefreshCookie } from './refresh-cookie';
+import type { AuthService } from './auth.service';
+import type { RefreshCookie } from './refresh-cookie';
 import { sessionIdOf } from './session.service';
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 
 export interface AuthRoutesDependencies {
-  env: Pick<Env, 'NODE_ENV' | 'ALLOWED_ORIGINS' | 'APP_URL' | 'JWT_STAFF_SECRET'>;
+  allowedOrigins: string[];
+  guards: Guards;
+  service: AuthService;
+  cookie: RefreshCookie;
   logger: Logger;
   redis: Redis;
-  mailer: Mailer;
-  background: Background;
 }
 
 // Emails are hashed, so rate limit keys in Redis hold no personal data.
@@ -40,9 +40,8 @@ const emailOf = (req: Request) => sha256((req.body as { email: string }).email);
 const accountKey = (req: Request, emailHash: string) => `${clientIp(req)}:${emailHash}`;
 
 export function authRoutes(dependencies: AuthRoutesDependencies): Router {
-  const { env, logger, redis, mailer, background } = dependencies;
-  const accessTokens = createAccessTokens(env.JWT_STAFF_SECRET);
-  const cookie = createRefreshCookie({ secure: env.NODE_ENV === 'production' });
+  const { logger, redis, service, cookie } = dependencies;
+  const { signedIn } = dependencies.guards;
 
   // Limits from docs/blueprint/06-api.md. Those that read the body run after validation.
   const limit = (options: Omit<RateLimitOptions, 'redis' | 'logger' | 'whenRedisIsDown'>) =>
@@ -78,23 +77,14 @@ export function authRoutes(dependencies: AuthRoutesDependencies): Router {
     limit: 30,
     keyBy: (req) => sessionIdOf(cookie.read(req)) ?? clientIp(req),
   });
-  const perPerson = createRateLimit({
-    redis,
-    logger,
-    name: 'person',
-    windowMs: MINUTE_MS,
-    limit: 300,
-    keyBy: (req) => authOf(req).userId,
-  });
 
   const controller = createAuthController({
-    service: createAuthService({ accessTokens, mailer, background, appUrl: env.APP_URL }),
+    service,
     cookie,
     forgetFailedLogins: (req, email) => loginPerAccount.resetKey(accountKey(req, sha256(email))),
   });
 
-  const fromOurApp = cookieGuard(env.ALLOWED_ORIGINS);
-  const signedIn = [authenticate(accessTokens), perPerson];
+  const fromOurApp = cookieGuard(dependencies.allowedOrigins);
   const router = Router();
 
   router.post(
@@ -124,7 +114,13 @@ export function authRoutes(dependencies: AuthRoutesDependencies): Router {
     loginPerAccount,
     controller.login,
   );
-  router.post('/refresh', fromOurApp, refreshPerSession, controller.refresh);
+  router.post(
+    '/refresh',
+    fromOurApp,
+    validateBody(refreshSchema),
+    refreshPerSession,
+    controller.refresh,
+  );
   router.post('/logout', fromOurApp, controller.logout);
   router.post(
     '/forgot-password',
@@ -140,7 +136,13 @@ export function authRoutes(dependencies: AuthRoutesDependencies): Router {
     controller.resetPassword,
   );
 
-  router.get('/me', signedIn, controller.getProfile);
+  router.post(
+    '/switch-workspace',
+    signedIn,
+    validateBody(switchWorkspaceSchema),
+    controller.switchWorkspace,
+  );
+  router.get('/me', signedIn, controller.getCurrentUser);
   router.patch('/me', signedIn, validateBody(updateProfileSchema), controller.updateProfile);
   router.post(
     '/change-password',

@@ -1,4 +1,5 @@
 import type { UpdateProfileInput } from '@deskora/shared';
+import mongoose from 'mongoose';
 import { UserModel, type UserDocument } from './user.model';
 
 export interface PendingUser {
@@ -65,3 +66,50 @@ export const updateProfile = (
     { $set: changes },
     { returnDocument: 'after', runValidators: true },
   ).exec();
+
+export async function hasVerifiedAccount(email: string): Promise<boolean> {
+  const filter = { email, emailVerifiedAt: mongoose.trusted({ $ne: null }) };
+  return (await UserModel.exists(filter)) !== null;
+}
+
+/** Creates a verified account, or takes over a sign-up that was never verified. */
+export const saveVerified = (user: Omit<PendingUser, 'purgeAt'>): Promise<UserDocument | null> =>
+  UserModel.findOneAndUpdate(
+    { email: user.email, emailVerifiedAt: null },
+    { $set: { ...user, emailVerifiedAt: new Date() }, $unset: { purgeAt: 1 } },
+    { upsert: true, returnDocument: 'after', runValidators: true },
+  ).exec();
+
+const anyOf = (ids: string[]) => mongoose.trusted({ $in: ids });
+
+export async function findNames(ids: string[]): Promise<Map<string, string>> {
+  const users = await UserModel.find({ _id: anyOf(ids) }).select('name');
+  return new Map(users.map((user) => [user.id, user.name]));
+}
+
+const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** One page of the given people, by name. An empty `search` matches everyone. */
+export async function searchPage(
+  ids: string[],
+  options: { search: string; includeEmail: boolean; page: number; limit: number },
+): Promise<{ users: UserDocument[]; total: number }> {
+  // Escaped, so the text is matched as it was typed and cannot be a slow pattern.
+  const matches = mongoose.trusted({ $regex: escapeRegex(options.search), $options: 'i' });
+  const filter = {
+    _id: anyOf(ids),
+    ...(options.search && {
+      $or: [{ name: matches }, ...(options.includeEmail ? [{ email: matches }] : [])],
+    }),
+  };
+  const [users, total] = await Promise.all([
+    UserModel.find(filter)
+      .collation({ locale: 'en', strength: 2 })
+      .sort({ name: 1, _id: 1 })
+      .skip((options.page - 1) * options.limit)
+      .limit(options.limit)
+      .exec(),
+    UserModel.countDocuments(filter),
+  ]);
+  return { users, total };
+}

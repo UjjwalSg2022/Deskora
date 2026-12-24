@@ -1,0 +1,67 @@
+import { scoped, toId } from '../../tenancy/scoped';
+import type { TenantContext } from '../../tenancy/tenant-context';
+import { AuditLogModel } from './audit-log.model';
+
+const LIFETIME_MS = 365 * 24 * 60 * 60 * 1000;
+
+export type AuditAction =
+  | 'workspace.created'
+  | 'workspace.updated'
+  | 'workspace.business_hours_changed'
+  | 'workspace.deletion_requested'
+  | 'workspace.restored'
+  | 'workspace.ownership_transferred'
+  | 'invitation.created'
+  | 'invitation.resent'
+  | 'invitation.revoked'
+  | 'member.joined'
+  | 'member.role_changed'
+  | 'member.teams_changed'
+  | 'member.suspended'
+  | 'member.reactivated'
+  | 'member.removed'
+  | 'member.left'
+  | 'team.created'
+  | 'team.updated'
+  | 'team.members_changed'
+  | 'team.archived';
+
+export interface AuditChange {
+  field: string;
+  from: unknown;
+  to: unknown;
+}
+
+export interface AuditEvent {
+  action: AuditAction;
+  target: { type: 'workspace' | 'invitation' | 'member' | 'team'; id: string; label: string };
+  changes?: AuditChange[];
+}
+
+/**
+ * Call it inside the transaction that makes the change, so that a change can never be
+ * saved without its entry. There is deliberately no function to edit or delete one.
+ */
+export async function record(
+  tenant: Pick<TenantContext, 'organizationId' | 'membershipId' | 'origin'>,
+  { action, target, changes }: AuditEvent,
+): Promise<void> {
+  await scoped(AuditLogModel, tenant).create({
+    actor: { kind: 'staff', id: toId(tenant.membershipId) },
+    action,
+    target: { ...target, id: toId(target.id) },
+    ...(changes?.length && { changes: changes as never }),
+    ...tenant.origin,
+    expiresAt: new Date(Date.now() + LIFETIME_MS),
+  });
+}
+
+/** The fields whose value differs, for an audit entry. */
+export function changesBetween(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+): AuditChange[] {
+  return Object.keys(after)
+    .filter((field) => JSON.stringify(before[field]) !== JSON.stringify(after[field]))
+    .map((field) => ({ field, from: before[field], to: after[field] }));
+}

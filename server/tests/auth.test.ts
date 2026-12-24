@@ -1,10 +1,10 @@
 import {
   CLIENT_HEADER,
   type ApiErrorBody,
+  type CurrentUser,
   type RefreshResult,
   type SessionSummary,
   type SignInResult,
-  type UserProfile,
 } from '@deskora/shared';
 import { parseSetCookie } from 'cookie';
 import type { Express } from 'express';
@@ -584,12 +584,13 @@ describe('password reset', () => {
 describe('profile and password change', () => {
   it('shows and updates only the allowed fields', async () => {
     const client = await createVerifiedUser();
-    const profile = dataOf<UserProfile>(await as(client).get('/me').expect(200));
-    expect(profile).toEqual({
-      id: expect.any(String) as string,
-      name: 'Asha Rao',
-      email: EMAIL,
-      timezone: null,
+    const current = dataOf<CurrentUser>(await as(client).get('/me').expect(200));
+    const profile = current.user;
+    expect(current).toEqual({
+      user: { id: expect.any(String) as string, name: 'Asha Rao', email: EMAIL, timezone: null },
+      workspaces: [],
+      activeWorkspaceId: null,
+      permissions: [],
     });
 
     const changes = { name: 'Asha R', timezone: 'Asia/Kolkata' };

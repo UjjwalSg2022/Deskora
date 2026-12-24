@@ -19,6 +19,7 @@
     "format:check": "prettier --check .",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
     "demo:auth": "pnpm --filter @deskora/server run demo:auth",
+    "demo:workspaces": "pnpm --filter @deskora/server run demo:workspaces",
     "services:up": "docker compose up --detach --wait",
     "services:down": "docker compose down"
   },

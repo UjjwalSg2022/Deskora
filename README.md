@@ -2,16 +2,16 @@
 
 Deskora is a multi-tenant customer support platform: tickets, real-time conversations, SLAs, a knowledge base and reports, with strict separation between organizations.
 
-**Status: Phase 2 of 12, authentication.** The API can register people, verify their email, log them in and out, refresh and revoke sessions, and reset or change passwords. The login screens come in Phase 5, so for now you try it with `pnpm demo:auth`. The full plan is in [docs/blueprint](docs/blueprint/00-overview.md).
+**Status: Phase 3 of 12, workspaces.** The API covers accounts and sessions, workspaces, members with roles, email invitations, teams and an audit trail, and keeps every workspace's data apart. The screens come in Phase 5, so for now you try it with `pnpm demo:workspaces`. The full plan is in [docs/blueprint](docs/blueprint/00-overview.md).
 
 ## Stack
 
-| Part      | Technology                                                                 |
-| --------- | -------------------------------------------------------------------------- |
-| `client/` | React 19, Vite, Tailwind CSS 4, Redux Toolkit with RTK Query, React Router |
-| `server/` | Node.js 24, Express 5, MongoDB with Mongoose, Redis, Zod, Argon2id, Pino   |
-| `shared/` | Error codes and response types used by both                                |
-| Tests     | Vitest, Supertest, React Testing Library, MSW                              |
+| Part      | Technology                                                                  |
+| --------- | --------------------------------------------------------------------------- |
+| `client/` | React 19, Vite, Tailwind CSS 4, Redux Toolkit with RTK Query, React Router  |
+| `server/` | Node.js 24, Express 5, MongoDB with Mongoose, Redis, Zod, Argon2id, Pino    |
+| `shared/` | Input rules, permission matrix, error codes and response types used by both |
+| Tests     | Vitest, Supertest, React Testing Library, MSW                               |
 
 ## Run it locally
 
@@ -30,7 +30,7 @@ pnpm dev
 | http://localhost:4000/api/v1/health/ready | `{"data":{"status":"ok"}}`                                           |
 | http://localhost:8025                     | Mailpit, the local inbox. Every email Deskora sends arrives here     |
 
-To see authentication work, keep `pnpm dev` running and run `pnpm demo:auth` in a second terminal. It registers a person, reads the emails from Mailpit and prints each request with its answer.
+To see it work, keep `pnpm dev` running and run `pnpm demo:workspaces` in a second terminal. It creates two companies, invites an agent into both, shows that neither company can reach the other, and prints each request with its answer. `pnpm demo:auth` does the same for sign-up, sessions and passwords.
 
 ## Commands
 
@@ -39,6 +39,7 @@ To see authentication work, keep `pnpm dev` running and run `pnpm demo:auth` in 
 | `pnpm dev`                     | Runs the API and client, and reloads on changes                                          |
 | `pnpm test`                    | Runs all tests. Needs `pnpm services:up` first                                           |
 | `pnpm demo:auth`               | Walks through the authentication API and prints every step                               |
+| `pnpm demo:workspaces`         | Walks through workspaces, invitations, roles and isolation                               |
 | `pnpm check`                   | Format, lint, types, tests and build: the same checks as CI, except the dependency audit |
 | `pnpm format`                  | Formats every file                                                                       |
 | `pnpm build` then `pnpm start` | Runs the built API                                                                       |
@@ -72,6 +73,7 @@ The server checks these at startup and stops with a list of problems if any are 
 
 - [Architecture as built](docs/architecture.md)
 - [Authentication](docs/authentication.md): how sign-in works and why
+- [Workspaces and tenant isolation](docs/workspaces.md): how companies are kept apart, and how to add a tenant collection
 - [Blueprint](docs/blueprint/00-overview.md): requirements, permissions, database, API and delivery plan
 - [Decisions](docs/decisions)
 

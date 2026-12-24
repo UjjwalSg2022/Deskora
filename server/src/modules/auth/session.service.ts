@@ -1,5 +1,6 @@
 import type { SessionSummary } from '@deskora/shared';
 import { AppError } from '../../utils/app-error';
+import { isObjectId } from '../../utils/object-id';
 import { createSecret, sha256 } from '../../utils/secrets';
 import type { RevokedReason } from './session.model';
 import * as repository from './session.repository';
@@ -23,11 +24,10 @@ export interface RefreshToken {
 export interface RotationResult {
   sessionId: string;
   userId: string;
+  lastOrganizationId: string | null;
   /** Missing when a parallel request already replaced the token. */
   refreshToken?: RefreshToken;
 }
-
-const OBJECT_ID = /^[0-9a-f]{24}$/;
 
 /**
  * A refresh token is `sessionId.secret`. The ID lets even a very old token find its
@@ -37,12 +37,13 @@ const createToken = (sessionId: string) => `${sessionId}.${createSecret()}`;
 
 export function sessionIdOf(refreshToken: string | undefined): string | undefined {
   const id = refreshToken?.split('.')[0] ?? '';
-  return OBJECT_ID.test(id) ? id : undefined;
+  return isObjectId(id) ? id : undefined;
 }
 
 export async function create(
   userId: string,
   client: ClientInfo,
+  lastOrganizationId: string | null,
 ): Promise<Required<RotationResult>> {
   const now = new Date();
   const expiresAt = new Date(now.getTime() + IDLE_LIFETIME_MS);
@@ -50,6 +51,7 @@ export async function create(
   const sessionId = await repository.create(userId, (id) => {
     value = createToken(id);
     return {
+      lastOrganizationId,
       tokenHash: sha256(value),
       userAgent: client.userAgent?.slice(0, 300),
       ip: client.ip,
@@ -59,7 +61,7 @@ export async function create(
       absoluteExpiresAt: new Date(now.getTime() + ABSOLUTE_LIFETIME_MS),
     };
   });
-  return { sessionId, userId, refreshToken: { value, expiresAt } };
+  return { sessionId, userId, lastOrganizationId, refreshToken: { value, expiresAt } };
 }
 
 /** Swaps the refresh token for a new one, or ends the session if an old one comes back. */
@@ -73,7 +75,11 @@ export async function rotate(token: string | undefined): Promise<RotationResult>
 
   const hash = sha256(token);
   const now = new Date();
-  const userId = session.principalId.toString();
+  const owner = {
+    sessionId,
+    userId: session.principalId.toString(),
+    lastOrganizationId: session.lastOrganizationId?.toString() ?? null,
+  };
   const value = createToken(sessionId);
   const expiresAt = new Date(
     Math.min(now.getTime() + IDLE_LIFETIME_MS, session.absoluteExpiresAt.getTime()),
@@ -84,13 +90,13 @@ export async function rotate(token: string | undefined): Promise<RotationResult>
     lastUsedAt: now,
     expiresAt,
   });
-  if (replaced) return { sessionId, userId, refreshToken: { value, expiresAt } };
+  if (replaced) return { ...owner, refreshToken: { value, expiresAt } };
 
   // Read again: a parallel request may have replaced the token a moment ago.
   const latest = await repository.findActive(sessionId);
   if (!latest) throw invalid;
   const isRecent = now.getTime() - latest.rotatedAt.getTime() <= REUSE_GRACE_MS;
-  if (latest.previousTokenHash === hash && isRecent) return { sessionId, userId };
+  if (latest.previousTokenHash === hash && isRecent) return owner;
 
   await repository.revoke(sessionId, 'token_reused');
   throw new AppError(
@@ -100,6 +106,8 @@ export async function rotate(token: string | undefined): Promise<RotationResult>
 }
 
 export const isActive = repository.existsActive;
+export const rememberWorkspace = repository.setLastOrganization;
+export const lastWorkspaceOf = repository.findLastOrganization;
 
 /** Never fails, so logging out always works. A wrong secret ends nothing. */
 export async function endByToken(token: string | undefined): Promise<void> {
@@ -126,8 +134,7 @@ export async function list(userId: string, currentId: string): Promise<SessionSu
 
 export async function endOne(sessionId: string, userId: string): Promise<void> {
   const ended =
-    OBJECT_ID.test(sessionId) &&
-    (await repository.revokeOwned(sessionId, userId, 'revoked_by_user'));
+    isObjectId(sessionId) && (await repository.revokeOwned(sessionId, userId, 'revoked_by_user'));
   if (!ended) throw new AppError('NOT_FOUND', 'This session does not exist.');
 }
 

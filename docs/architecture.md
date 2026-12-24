@@ -36,9 +36,23 @@ Logs are JSON, or readable text in development. Headers, bodies and query string
 
 See [authentication.md](authentication.md).
 
+## Workspaces and tenant isolation
+
+See [workspaces.md](workspaces.md). `middlewares/guards.ts` holds the two checks that protect routes: `signedIn` and `inWorkspace(permission)`.
+
 ## Module boundaries
 
 A module may import another module's service, never its model or repository. ESLint enforces this through `no-restricted-imports`.
+
+Services must not import each other in a circle. Where two modules need each other, the records and the rules are separate files:
+
+| Records, needed by others                   | Rules, which need others             |
+| ------------------------------------------- | ------------------------------------ |
+| `memberships/membership.service.ts`         | `memberships/member.service.ts`      |
+| `organizations/organization.service.ts`     | `organizations/workspace.service.ts` |
+| `invitations/invitation-records.service.ts` | `invitations/invitation.service.ts`  |
+
+`organizations/workspace-access.service.ts` answers one question for everyone: which workspaces can this person open?
 
 ## Known limitations
 

@@ -60,6 +60,8 @@ A role belongs to a membership, not to a user. The same person can be an owner i
 | `canned.read` (Phase 12) | Yes | Yes | Yes |
 | `canned.manage` (Phase 12) | Yes | Yes | No |
 
+`members.manage` covers other people only: a change to your own membership returns `409 CANNOT_CHANGE_SELF`.
+
 The matrix becomes one constant, `ROLE_PERMISSIONS`, in the shared package. The server enforces it, the client uses it to hide controls, and a test checks every cell.
 
 ## Agent scope
@@ -100,6 +102,8 @@ Customers have no permission strings. Portal routes accept only customer tokens 
 - An admin cannot invite, change or remove another admin, although all admins appear in the member list.
 - The owner cannot leave or be removed. They must transfer ownership first, and confirm their password.
 - Removing or demoting someone takes effect on their next request, because the role is read from the database and not from the token.
+- Removing, suspending or demoting someone revokes the open invitations they sent.
+- Agents cannot filter members by role or status, or search them by email, because the list hides those fields from them.
 - The setting `settings.adminsCanManageSla` controls `sla.manage` for admins. It is on by default.
 
 ## Tenant-level access rules
