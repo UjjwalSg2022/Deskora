@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+const isOrigin = (value: string) => URL.canParse(value) && new URL(value).origin === value;
+
 const originList = z
   .string()
   .transform((value) =>
@@ -13,23 +15,45 @@ const originList = z
       .array(
         // An origin is scheme, host and port only. A trailing slash or a path
         // would never match the browser's Origin header.
-        z.string().refine((origin) => URL.canParse(origin) && new URL(origin).origin === origin, {
+        z.string().refine(isOrigin, {
           message: 'Each entry must look like https://app.example.com, without a trailing slash.',
         }),
       )
       .min(1),
   );
 
-const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']),
-  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
-  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
-  ALLOWED_ORIGINS: originList,
-  MONGODB_URI: z
-    .string()
-    .regex(/^mongodb(\+srv)?:\/\//, 'Must start with mongodb:// or mongodb+srv://'),
-  REDIS_URL: z.string().regex(/^rediss?:\/\//, 'Must start with redis:// or rediss://'),
-});
+const DEV_SECRET_PREFIX = 'dev-only';
+
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']),
+    PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+    LOG_LEVEL: z
+      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+      .default('info'),
+    ALLOWED_ORIGINS: originList,
+    MONGODB_URI: z
+      .string()
+      .regex(/^mongodb(\+srv)?:\/\//, 'Must start with mongodb:// or mongodb+srv://'),
+    REDIS_URL: z.string().regex(/^rediss?:\/\//, 'Must start with redis:// or rediss://'),
+    APP_URL: z
+      .string()
+      .refine(isOrigin, 'Must look like https://app.example.com, no trailing slash.'),
+    JWT_STAFF_SECRET: z.string().min(32, 'Must have at least 32 characters'),
+    SMTP_HOST: z.string().min(1),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+    SMTP_USER: z.string().optional(),
+    SMTP_PASS: z.string().optional(),
+    MAIL_FROM: z.string().min(3),
+  })
+  .refine((env) => Boolean(env.SMTP_USER) === Boolean(env.SMTP_PASS), {
+    path: ['SMTP_PASS'],
+    message: 'Set SMTP_USER and SMTP_PASS together, or neither',
+  })
+  .refine(
+    (env) => env.NODE_ENV !== 'production' || !env.JWT_STAFF_SECRET.startsWith(DEV_SECRET_PREFIX),
+    { path: ['JWT_STAFF_SECRET'], message: 'The example secret cannot be used in production' },
+  );
 
 export type Env = z.infer<typeof envSchema>;
 

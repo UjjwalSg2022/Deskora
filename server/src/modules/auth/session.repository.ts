@@ -1,0 +1,90 @@
+import mongoose from 'mongoose';
+import { SessionModel, type RevokedReason, type SessionDocument } from './session.model';
+
+const ownedBy = (userId: string) => ({ principalType: 'user' as const, principalId: userId });
+
+// trusted() tells sanitizeFilter that this operator comes from our code, not from input.
+const active = () => ({
+  revokedAt: null,
+  expiresAt: mongoose.trusted({ $gt: new Date() }),
+});
+
+const revocation = (reason: RevokedReason) => ({
+  $set: { revokedAt: new Date(), revokedReason: reason },
+});
+
+export interface NewSession {
+  tokenHash: string;
+  userAgent: string | undefined;
+  ip: string | undefined;
+  rotatedAt: Date;
+  lastUsedAt: Date;
+  expiresAt: Date;
+  absoluteExpiresAt: Date;
+}
+
+export async function create(
+  userId: string,
+  toFields: (sessionId: string) => NewSession,
+): Promise<string> {
+  const session = new SessionModel(ownedBy(userId));
+  session.set(toFields(session.id));
+  await session.save();
+  return session.id;
+}
+
+export const findActive = (id: string): Promise<SessionDocument | null> =>
+  SessionModel.findOne({ _id: id, ...active() }).exec();
+
+export async function existsActive(id: string, userId: string): Promise<boolean> {
+  return (await SessionModel.exists({ _id: id, ...ownedBy(userId), ...active() })) !== null;
+}
+
+export const listActive = (userId: string): Promise<SessionDocument[]> =>
+  SessionModel.find({ ...ownedBy(userId), ...active() })
+    .sort({ lastUsedAt: -1 })
+    .exec();
+
+/** Atomic: of two requests with the same token, only one can replace it. */
+export async function replaceToken(
+  id: string,
+  currentHash: string,
+  changes: { tokenHash: string; rotatedAt: Date; lastUsedAt: Date; expiresAt: Date },
+): Promise<boolean> {
+  const result = await SessionModel.updateOne(
+    { _id: id, tokenHash: currentHash, ...active() },
+    { $set: { ...changes, previousTokenHash: currentHash } },
+  );
+  return result.modifiedCount === 1;
+}
+
+export async function revoke(id: string, reason: RevokedReason): Promise<void> {
+  await SessionModel.updateOne({ _id: id, revokedAt: null }, revocation(reason));
+}
+
+export async function revokeOwned(
+  id: string,
+  userId: string,
+  reason: RevokedReason,
+): Promise<boolean> {
+  const result = await SessionModel.updateOne(
+    { _id: id, ...ownedBy(userId), ...active() },
+    revocation(reason),
+  );
+  return result.modifiedCount === 1;
+}
+
+export async function revokeAll(
+  userId: string,
+  reason: RevokedReason,
+  exceptId?: string,
+): Promise<void> {
+  await SessionModel.updateMany(
+    {
+      ...ownedBy(userId),
+      revokedAt: null,
+      ...(exceptId && { _id: mongoose.trusted({ $ne: exceptId }) }),
+    },
+    revocation(reason),
+  );
+}

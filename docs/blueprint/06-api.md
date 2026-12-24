@@ -120,6 +120,9 @@ Agents who call the member list get only `id`, `name`, `teams` and `presence`. T
 | DELETE `/auth/sessions` | User | None | 204; ends all but the current one | None |
 
 - Passwords are 10 to 128 characters and are checked against a list of common passwords.
+- `workspaces`, `activeWorkspaceId` and `permissions` in these answers, `organizationId` in the refresh request, and `/auth/switch-workspace` need organizations, so they arrive in Phase 3.
+- Answers with status 202 have the body `{ "data": null }`.
+- `/auth/verify-email` also returns `user`, like login. `/auth/refresh` and `/auth/logout` return 403 `FORBIDDEN` without the right `Origin` and `X-Deskora-Client` headers.
 - `EMAIL_NOT_VERIFIED` is returned only after a correct password, so it does not reveal which emails exist.
 
 ## Workspaces, members and invitations
@@ -334,10 +337,13 @@ Counters live in Redis. If Redis is down, normal routes continue, and login and 
 
 | Routes | Limit |
 | --- | --- |
-| Login | 5 failures per account and IP in 15 minutes; 20 per IP |
-| Register, forgot password, resend | 5 per IP per hour; 3 per email per hour |
+| Login | 5 failures per account and IP in 15 minutes; a password reset clears it |
+| Login, verify email, reset password | 20 failures per IP in 15 minutes, counted together |
+| Change password | 5 failures per person in 15 minutes |
+| Register, forgot password, resend | 5 per IP per hour on each route; 3 per email per hour over all of them |
 | Refresh | 30 per session per 15 minutes |
 | Authenticated API | 300 per minute per person |
+| Everything except health checks | 1,000 per minute per IP, because an office can share one address |
 | Posting messages | 30 per minute per person |
 | Uploads | 20 per 10 minutes per person |
 | Public articles | 120 per minute per IP |

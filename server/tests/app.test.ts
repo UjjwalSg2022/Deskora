@@ -13,6 +13,7 @@ import { errorHandler } from '../src/middlewares/errors';
 import { createRateLimit } from '../src/middlewares/rate-limit';
 import { requestLogger } from '../src/middlewares/request-logger';
 import type { ReadinessChecks } from '../src/modules/health/health.routes';
+import { createBackground } from '../src/utils/background';
 
 // These tests use the real MongoDB and Redis from docker-compose.yml.
 const env = parseEnv(process.env);
@@ -46,6 +47,8 @@ function buildApp(overrides: ReadinessChecks = {}) {
     env,
     logger,
     redis,
+    mailer: { send: () => Promise.resolve() },
+    background: createBackground(logger),
     readinessChecks: { mongodb: pingDatabase, redis: () => redis.ping(), ...overrides },
   });
 }
@@ -185,10 +188,19 @@ describe('security', () => {
 });
 
 describe('rate limit', () => {
-  function limitedApp(store: Redis) {
+  function limitedApp(store: Redis, whenRedisIsDown?: 'memory') {
     const app = express();
     app.use(requestLogger(logger));
-    app.use(createRateLimit({ redis: store, logger, name: 'test', windowMs: 60_000, limit: 2 }));
+    app.use(
+      createRateLimit({
+        redis: store,
+        logger,
+        name: 'test',
+        windowMs: 60_000,
+        limit: 2,
+        whenRedisIsDown,
+      }),
+    );
     app.get('/', (_req, res) => void res.json({ data: null }));
     app.use(errorHandler);
     return app;
@@ -201,6 +213,15 @@ describe('rate limit', () => {
     const response = await request(app).get('/').expect(429);
     expect(errorOf(response).code).toBe('RATE_LIMITED');
     expect(Number(response.headers['retry-after'])).toBeGreaterThan(0);
+  });
+
+  it('counts in memory when Redis goes down, if the route asks for it', async () => {
+    const store = await connectRedis(env.REDIS_URL, logger);
+    const app = limitedApp(store, 'memory');
+    store.disconnect();
+    await request(app).get('/').expect(200);
+    await request(app).get('/').expect(200);
+    await request(app).get('/').expect(429);
   });
 
   it('keeps serving requests when Redis goes down', async () => {

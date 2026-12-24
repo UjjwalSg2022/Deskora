@@ -3,7 +3,9 @@ import { createApp } from './app';
 import { connectDatabase, disconnectDatabase, pingDatabase } from './config/database';
 import { parseEnv, type Env } from './config/env';
 import { createLogger } from './config/logger';
+import { createMailer } from './config/mailer';
 import { connectRedis } from './config/redis';
+import { createBackground } from './utils/background';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 
@@ -26,10 +28,13 @@ async function start(): Promise<void> {
     connectDatabase(env.MONGODB_URI, logger),
   ]);
 
+  const background = createBackground(logger);
   const app = createApp({
     env,
     logger,
     redis,
+    mailer: createMailer(env),
+    background,
     readinessChecks: { mongodb: pingDatabase, redis: () => redis.ping() },
   });
   const server = createServer(app);
@@ -46,8 +51,13 @@ async function start(): Promise<void> {
     }, SHUTDOWN_TIMEOUT_MS).unref();
 
     server.close(() => {
-      redis.disconnect();
-      disconnectDatabase()
+      // Emails may still be on their way, and they need the database.
+      background
+        .idle()
+        .then(() => {
+          redis.disconnect();
+          return disconnectDatabase();
+        })
         .then(() => {
           logger.info('Shutdown complete');
           process.exit(0);
