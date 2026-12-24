@@ -13,6 +13,7 @@ import { createAccessTokens } from './modules/auth/access-token';
 import { authRoutes } from './modules/auth/auth.routes';
 import { createAuthService } from './modules/auth/auth.service';
 import { createRefreshCookie } from './modules/auth/refresh-cookie';
+import { customerRoutes } from './modules/customers/customer.routes';
 import { healthRoutes, type ReadinessChecks } from './modules/health/health.routes';
 import {
   publicInvitationRoutes,
@@ -21,7 +22,9 @@ import {
 import { createInvitationService } from './modules/invitations/invitation.service';
 import { memberRoutes } from './modules/memberships/member.routes';
 import { workspaceRoutes } from './modules/organizations/workspace.routes';
+import { categoryRoutes, tagRoutes } from './modules/taxonomy/taxonomy.routes';
 import { teamRoutes } from './modules/teams/team.routes';
+import { ticketRoutes } from './modules/tickets/ticket.routes';
 import type { Background } from './utils/background';
 
 export interface AppDependencies {
@@ -56,6 +59,10 @@ export function featureRoutes(dependencies: AppDependencies): [path: string, rou
     ['/workspaces', workspaceInvitationRoutes(invitations)],
     ['/invitations', publicInvitationRoutes({ ...invitations, accessTokens, auth, cookie })],
     ['/teams', teamRoutes(shared)],
+    ['/customers', customerRoutes(shared)],
+    ['/categories', categoryRoutes(shared)],
+    ['/tags', tagRoutes({ ...shared, background })],
+    ['/tickets', ticketRoutes(shared)],
   ];
 }
 

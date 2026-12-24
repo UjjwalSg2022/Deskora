@@ -1,10 +1,4 @@
-import type {
-  CreateTeamInput,
-  TeamDetail,
-  TeamRef,
-  TeamSummary,
-  UpdateTeamInput,
-} from '@deskora/shared';
+import type { CreateTeamInput, TeamDetail, TeamSummary, UpdateTeamInput } from '@deskora/shared';
 import { Types } from 'mongoose';
 import { runInTransaction } from '../../config/database';
 import type { TenantContext, TenantScope } from '../../tenancy/tenant-context';
@@ -12,19 +6,15 @@ import { AppError } from '../../utils/app-error';
 import { isDuplicateKey } from '../../utils/mongo-errors';
 import * as audit from '../audit-logs/audit-log.service';
 import * as memberships from '../memberships/membership.service';
+import * as taxonomy from '../taxonomy/taxonomy-records.service';
+import * as tickets from '../tickets/ticket-records.service';
 import * as users from '../users/user.service';
 import type { TeamDocument } from './team.model';
+import { agentNeedsTeam, requireTeams } from './team-records.service';
 import * as repository from './team.repository';
-
-export { clearLead } from './team.repository';
-
-export const DEFAULT_TEAM_NAME = 'General';
 
 const notFound = () => new AppError('NOT_FOUND', 'This team does not exist.');
 const leadNotInTeam = () => new AppError('LEAD_NOT_IN_TEAM', 'The lead must belong to the team.');
-export const agentNeedsTeam = () =>
-  new AppError('AGENT_NEEDS_TEAM', 'Every agent must stay in at least one team.');
-
 /** The same answer for an ID that does not exist and for one from another organization. */
 const unknownIds = (path: string, message: string) =>
   new AppError('VALIDATION_ERROR', 'Some fields need attention.', [{ path, message }]);
@@ -64,19 +54,6 @@ async function toDetail(tenant: TenantContext, team: TeamDocument): Promise<Team
   };
 }
 
-/**
- * Checks that every team exists here and is not archived. Call it inside the transaction
- * that uses the teams, so none of them can be archived at the same moment.
- */
-export async function requireTeams(tenant: TenantScope, ids: string[]): Promise<void> {
-  const found = await repository.claimActive(tenant, ids);
-  if (found.length !== ids.length) throw unknownIds('teamIds', 'Choose teams from the list.');
-}
-
-/** Like requireTeams, but leaves out teams that are gone. */
-export const keepUsable = (tenant: TenantScope, ids: string[]) =>
-  repository.claimActive(tenant, ids);
-
 async function requireMembers(tenant: TenantScope, ids: string[]) {
   const found = await memberships.listMembers(tenant, { ids });
   if (found.length !== ids.length) {
@@ -84,15 +61,6 @@ async function requireMembers(tenant: TenantScope, ids: string[]) {
   }
   return found;
 }
-
-/** For showing team names next to members. */
-export async function listRefs(tenant: TenantScope): Promise<Map<string, TeamRef>> {
-  const teams = await repository.list(tenant, { includeArchived: false });
-  return new Map(teams.map((team) => [team.id, { id: team.id, name: team.name }]));
-}
-
-export const createDefault = (tenant: TenantScope, _id: Types.ObjectId) =>
-  repository.create(tenant, { _id, name: DEFAULT_TEAM_NAME });
 
 export async function list(
   tenant: TenantContext,
@@ -183,7 +151,12 @@ export async function setMembers(
     const joiningIds = membershipIds.filter((memberId) => !currentIds.includes(memberId));
     await memberships.removeTeam(tenant, leavingIds, id);
     await memberships.addTeam(tenant, joiningIds, id);
-    for (const memberId of leavingIds) await repository.clearLead(tenant, memberId, [id]);
+    for (const member of leaving) {
+      await repository.clearLead(tenant, member.id, [id]);
+      if (member.role !== 'agent') continue;
+      const staysIn = member.teamIds.map(String).filter((teamId) => teamId !== id);
+      await tickets.releaseFrom(tenant, member.id, staysIn);
+    }
 
     if (leavingIds.length + joiningIds.length === 0) return;
     await audit.record(tenant, {
@@ -195,13 +168,20 @@ export async function setMembers(
   return get(tenant, id);
 }
 
-export async function archive(tenant: TenantContext, id: string): Promise<TeamDetail> {
+/** Another team takes over the unresolved tickets, so that none is forgotten. */
+export async function archive(
+  tenant: TenantContext,
+  id: string,
+  heirId: string,
+): Promise<TeamDetail> {
   if (id === tenant.defaultTeamId) {
     throw new AppError('DEFAULT_TEAM', 'The default team cannot be archived.');
   }
+  if (id === heirId) throw unknownIds('moveTicketsToTeamId', 'Choose another team.');
   await runInTransaction(async () => {
     const team = await repository.archive(tenant, id);
     if (!team) throw notFound();
+    await requireTeams(tenant, [heirId], 'moveTicketsToTeamId');
     const members = await memberships.listMembers(tenant, { teamId: id });
     if (members.some(isOnlyTeam)) throw agentNeedsTeam();
     await memberships.removeTeam(
@@ -209,9 +189,16 @@ export async function archive(tenant: TenantContext, id: string): Promise<TeamDe
       members.map((member) => member.id),
       id,
     );
+    const staff = await memberships.listMembers(tenant, { status: 'active' });
+    const canKeep = staff
+      .filter((member) => member.role !== 'agent' || member.teamIds.map(String).includes(heirId))
+      .map((member) => member.id);
+    await tickets.moveUnresolved(tenant, { from: id, to: heirId, canKeep });
+    await taxonomy.replaceDefaultTeam(tenant, id, heirId);
     await audit.record(tenant, {
       action: 'team.archived',
       target: { type: 'team', id, label: team.name },
+      changes: [{ field: 'ticketsMovedToTeamId', to: heirId }],
     });
   });
   return get(tenant, id);

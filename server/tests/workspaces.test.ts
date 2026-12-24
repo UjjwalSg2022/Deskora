@@ -484,7 +484,8 @@ describe('invitations', () => {
     const acme = await t.createWorld();
     const team = await t.createTeam(acme, 'Short lived');
     await invite(acme.owner, { email: NEW, role: 'agent', teamIds: [team.id] }).expect(201);
-    await t.as(acme.owner).post(`/teams/${team.id}/archive`).expect(200);
+    const heir = { moveTicketsToTeamId: acme.workspace.defaultTeamId };
+    await t.as(acme.owner).post(`/teams/${team.id}/archive`, heir).expect(200);
     await accept({ token: await t.lastToken(), ...details }).expect(200);
     const { data } = await listMembers(acme.owner, '?role=agent');
     expect(data[0]?.teams.map((item) => item.name)).toEqual(['General']);
@@ -680,7 +681,8 @@ describe('teams', () => {
     const owner = t.as(acme.owner);
     const empty = await owner.put(`/teams/${team.id}/members`, { membershipIds: [] }).expect(409);
     expect(codeOf(empty)).toBe('AGENT_NEEDS_TEAM');
-    const archive = () => owner.post(`/teams/${team.id}/archive`);
+    const heir = { moveTicketsToTeamId: acme.workspace.defaultTeamId };
+    const archive = () => owner.post(`/teams/${team.id}/archive`, heir);
     expect(codeOf(await archive().expect(409))).toBe('AGENT_NEEDS_TEAM');
 
     const general = acme.workspace.defaultTeamId;
@@ -700,12 +702,14 @@ describe('teams', () => {
     const team = await t.createTeam(acme, 'Billing', [acme.owner.id]);
     const owner = t.as(acme.owner);
     const defaultPath = `/teams/${acme.workspace.defaultTeamId}/archive`;
-    expect(codeOf(await owner.post(defaultPath).expect(409))).toBe('DEFAULT_TEAM');
-    const archived = dataOf<TeamDetail>(await owner.post(`/teams/${team.id}/archive`).expect(200));
+    const heir = { moveTicketsToTeamId: acme.workspace.defaultTeamId };
+    expect(codeOf(await owner.post(defaultPath, heir).expect(409))).toBe('DEFAULT_TEAM');
+    const path = `/teams/${team.id}/archive`;
+    const archived = dataOf<TeamDetail>(await owner.post(path, heir).expect(200));
     expect(archived).toMatchObject({ memberCount: 0, archivedAt: expect.any(String) as string });
 
     await owner.patch(`/teams/${team.id}`, { name: 'Again' }).expect(404);
-    await owner.post(`/teams/${team.id}/archive`).expect(404);
+    await owner.post(path, heir).expect(404);
     await t.createTeam(acme, 'Billing');
     expect(dataOf<TeamSummary[]>(await owner.get('/teams'))).toHaveLength(2);
     const all = await owner.get('/teams?includeArchived=true');

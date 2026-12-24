@@ -1,20 +1,12 @@
 import { model, Schema, type InferSchemaType } from 'mongoose';
+import { actorField, changesField } from '../../tenancy/history-fields';
 import { tenantField, tenantGuard } from '../../tenancy/tenant-guard';
 
 /** Security and administration events. Written once, never changed. */
 const auditLogSchema = new Schema(
   {
     ...tenantField,
-    actor: {
-      type: new Schema(
-        {
-          kind: { type: String, enum: ['staff', 'customer', 'system'], required: true },
-          id: { type: Schema.Types.ObjectId },
-        },
-        { _id: false, id: false },
-      ),
-      required: true,
-    },
+    actor: actorField,
     action: { type: String, required: true },
     target: {
       type: new Schema(
@@ -27,19 +19,7 @@ const auditLogSchema = new Schema(
       ),
       required: true,
     },
-    changes: {
-      type: [
-        new Schema(
-          {
-            field: { type: String, required: true },
-            from: { type: Schema.Types.Mixed },
-            to: { type: Schema.Types.Mixed },
-          },
-          { _id: false },
-        ),
-      ],
-      default: undefined,
-    },
+    changes: changesField,
     ip: { type: String },
     userAgent: { type: String, maxlength: 300 },
     requestId: { type: String },

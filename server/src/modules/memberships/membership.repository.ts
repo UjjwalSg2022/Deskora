@@ -45,6 +45,19 @@ export const listMembers = (
     })
     .exec();
 
+/** Includes removed members, because old tickets still show their names. */
+export const findByIds = (tenant: TenantScope, ids: string[]) =>
+  memberships(tenant)
+    .find({ _id: anyId(ids) })
+    .exec();
+
+/**
+ * Reads a member and marks the record as touched. Inside a transaction that makes MongoDB
+ * refuse to remove or move this person at the same moment.
+ */
+export const claim = (tenant: TenantScope, id: string) =>
+  memberships(tenant).updateOne({ _id: toId(id) }, { $set: { updatedAt: new Date() } });
+
 export interface MembershipChanges {
   role?: Role;
   teamIds?: string[];

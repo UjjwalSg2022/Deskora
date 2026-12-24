@@ -83,7 +83,10 @@ TicketSummary  id, number, subject, status, priority, category, tags, team, assi
                customer { id, name }, unreadCount, sla { firstResponse, resolution },
                lastMessageAt, createdAt, updatedAt, version
 TicketDetail   TicketSummary + description, customer { id, name, email, company },
-               channel, attachments, rating, resolvedAt, closedAt, allowedTransitions
+               channel, attachments, rating, resolvedAt, closedAt, reopenCount,
+               allowedTransitions
+               Phase 6 adds unreadCount and lastMessageAt, Phase 7 sla, Phase 8 attachments
+               and rating
 Message        id, ticketId, type, author { kind, id, name }, body, attachments,
                clientMessageId, createdAt
 Attachment     id, fileName, mimeType, sizeBytes
@@ -169,9 +172,9 @@ For every `/workspaces/:id/...` route, `:id` must equal the organization in the 
 | GET `/teams/:id` | `teams.read` | None | 200 team with members | None |
 | PATCH `/teams/:id` | `teams.manage` | `name?`, `description?`, `leadMembershipId?` | 200 team | 409 `NAME_TAKEN`, 409 `LEAD_NOT_IN_TEAM` |
 | PUT `/teams/:id/members` | `teams.manage` | `membershipIds` | 200 team | 409 `AGENT_NEEDS_TEAM` |
-| POST `/teams/:id/archive` | `teams.manage` | None; `moveTicketsToTeamId` from Phase 4 | 200 team | 409 `DEFAULT_TEAM`, 409 `AGENT_NEEDS_TEAM` |
+| POST `/teams/:id/archive` | `teams.manage` | `moveTicketsToTeamId` | 200 team | 409 `DEFAULT_TEAM`, 409 `AGENT_NEEDS_TEAM` |
 | GET `/categories` | `taxonomy.read` | Query `includeArchived?` | 200 list | None |
-| POST `/categories` | `taxonomy.manage` | `name`, `defaultTeamId?`, `slaPolicyId?`, `visibleInPortal?` | 201 category | 409 `NAME_TAKEN` |
+| POST `/categories` | `taxonomy.manage` | `name`, `defaultTeamId?`, `visibleInPortal?`; `slaPolicyId?` from Phase 7 | 201 category | 409 `NAME_TAKEN` |
 | PATCH `/categories/:id` | `taxonomy.manage` | Any of the above, `archived?` | 200 category | 409 `NAME_TAKEN` |
 | GET `/tags` | `taxonomy.read` | Query `search?` | 200 list | None |
 | POST `/tags` | `taxonomy.manage` | `name`, `color` | 201 tag | 409 `NAME_TAKEN` |
@@ -197,8 +200,8 @@ Staff cannot change a customer’s email, because that would hand the account to
 | Endpoint | Access | Request | Success | Extra errors |
 | --- | --- | --- | --- | --- |
 | GET `/tickets` | `tickets.read` | Filters below | 200 TicketSummary list | None |
-| GET `/tickets/counts` | `tickets.read` | None | 200 counts for mine, unassigned, each status, overdue | None |
-| POST `/tickets` | `tickets.create` | `subject`, `description`, `customerId` or `customer { name, email }`, `categoryId?`, `tagIds?`, `priority?`, `assignedTeamId?`, `assignedAgentId?`, `attachmentIds?` | 201 TicketDetail | 409 `INVALID_ASSIGNEE`, 409 `CUSTOMER_BLOCKED`, 409 `ATTACHMENT_INVALID` |
+| GET `/tickets/counts` | `tickets.read` | None | 200 counts for mine and unassigned (unresolved only) and each status; overdue from Phase 7 | None |
+| POST `/tickets` | `tickets.create` | `subject`, `description`, `customerId` or `customer { name, email }`, `categoryId?`, `tagIds?`, `priority?`, `assignedTeamId?`, `assignedAgentId?`; `attachmentIds?` from Phase 8 | 201 TicketDetail | 409 `INVALID_ASSIGNEE`, 409 `CUSTOMER_BLOCKED`, 409 `ATTACHMENT_INVALID` |
 | GET `/tickets/:id` | `tickets.read` | None | 200 TicketDetail | None |
 | PATCH `/tickets/:id` | `tickets.update` | `version`, `subject?`, `description?`, `categoryId?`, `tagIds?`, `priority?` | 200 TicketDetail | 409 `VERSION_CONFLICT`, 409 `TICKET_CLOSED` |
 | PATCH `/tickets/:id/assign` | `tickets.assign` | `version`, `assignedTeamId?`, `assignedAgentId?` (null unassigns) | 200 TicketDetail | 409 `VERSION_CONFLICT`, 409 `INVALID_ASSIGNEE`, 409 `TICKET_CLOSED` |
@@ -207,20 +210,20 @@ Staff cannot change a customer’s email, because that would hand the account to
 | DELETE `/tickets/:id` | `tickets.delete` | None | 204; can be restored for 30 days | None |
 | POST `/tickets/:id/restore` | `tickets.delete` | None | 200 TicketDetail | 409 `NOT_DELETED` |
 | GET `/tickets/:id/activity` | `tickets.read` | `cursor?`, `limit?` | 200 activity list | None |
-| POST `/tickets/:id/read` | `messages.read` | None | 204 | None |
+| POST `/tickets/:id/read` | `messages.read` | None; from Phase 6 | 204 | None |
 
 **Filters for `GET /tickets`**
 
 | Parameter | Values |
 | --- | --- |
-| `status`, `priority` | One or more values |
+| `status`, `priority` | One or more values, separated by commas |
 | `assignedAgentId` | Membership ID, `me` or `unassigned` |
 | `assignedTeamId`, `categoryId`, `tagId`, `customerId` | IDs |
-| `createdFrom`, `createdTo` | Dates |
-| `sla` | `due_soon`, `breached` |
+| `createdFrom`, `createdTo` | Times with an offset, such as `2026-12-24T00:00:00+05:30` |
+| `sla` | `due_soon`, `breached`; from Phase 7 |
 | `deleted` | `true`; needs `tickets.delete` |
 | `q` | 2 to 100 characters; `#1042` finds a number directly |
-| `sort` | `updatedAt`, `createdAt`, `priorityRank`, `sla.resolution.dueAt`; default `-updatedAt` |
+| `sort` | `updatedAt`, `createdAt`, `priorityRank`; default `-updatedAt`. `sla.resolution.dueAt` from Phase 7 |
 
 **Bulk `action`** is one of `{ type: "assign", assignedTeamId?, assignedAgentId? }`, `{ type: "status", status }`, `{ type: "priority", priority }`, `{ type: "add_tags", tagIds }` or `{ type: "delete" }`. Each ticket is checked like a single request, including the matching single-ticket permission. One failure does not undo the others.
 

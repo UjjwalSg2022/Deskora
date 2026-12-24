@@ -10,6 +10,8 @@
     "test": "vitest run",
     "demo:auth": "tsx scripts/auth-demo.ts",
     "demo:workspaces": "tsx scripts/workspace-demo.ts",
+    "demo:tickets": "tsx scripts/ticket-demo.ts",
+    "migrate:categories": "tsx --env-file-if-exists=.env scripts/add-starter-categories.ts",
     "typecheck": "tsc --project tsconfig.json"
   },
   "dependencies": {

@@ -40,6 +40,10 @@ See [authentication.md](authentication.md).
 
 See [workspaces.md](workspaces.md). `middlewares/guards.ts` holds the two checks that protect routes: `signedIn` and `inWorkspace(permission)`.
 
+## Tickets
+
+See [tickets.md](tickets.md).
+
 ## Module boundaries
 
 A module may import another module's service, never its model or repository. ESLint enforces this through `no-restricted-imports`.
@@ -51,6 +55,10 @@ Services must not import each other in a circle. Where two modules need each oth
 | `memberships/membership.service.ts`         | `memberships/member.service.ts`      |
 | `organizations/organization.service.ts`     | `organizations/workspace.service.ts` |
 | `invitations/invitation-records.service.ts` | `invitations/invitation.service.ts`  |
+| `teams/team-records.service.ts`             | `teams/team.service.ts`              |
+| `customers/customer-records.service.ts`     | `customers/customer.service.ts`      |
+| `taxonomy/taxonomy-records.service.ts`      | `taxonomy/taxonomy.service.ts`       |
+| `tickets/ticket-records.service.ts`         | `tickets/ticket.service.ts`          |
 
 `organizations/workspace-access.service.ts` answers one question for everyone: which workspaces can this person open?
 

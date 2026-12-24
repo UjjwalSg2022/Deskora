@@ -1,4 +1,4 @@
-import type { Permission } from '@deskora/shared';
+import type { BulkTicketResult, Customer, Permission, Tag, TicketDetail } from '@deskora/shared';
 import { SignJWT } from 'jose';
 import mongoose from 'mongoose';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -8,6 +8,8 @@ import {
   codeOf,
   dataOf,
   env,
+  errorOf,
+  NO_ID,
   PASSWORD,
   useHarness,
   type Person,
@@ -29,6 +31,10 @@ interface Fixture extends World {
   agent: Person;
   teamId: string;
   invitationId: string;
+  categoryId: string;
+  tagId: string;
+  customerId: string;
+  ticketId: string;
 }
 let a: Fixture;
 let b: Fixture;
@@ -165,7 +171,135 @@ const TENANT_ROUTES: Record<string, TenantRoute> = {
   },
   'POST /teams/:teamId/archive': {
     permission: 'teams.manage',
-    attacks: () => [[`/teams/${a.teamId}/archive`]],
+    attacks: () => [
+      [`/teams/${a.teamId}/archive`, { moveTicketsToTeamId: b.workspace.defaultTeamId }],
+      [`/teams/${b.teamId}/archive`, { moveTicketsToTeamId: a.teamId }],
+    ],
+  },
+  'GET /customers': {
+    permission: 'customers.read',
+    own: () => ['/customers?search=Zeb'],
+  },
+  'POST /customers': {
+    permission: 'customers.write',
+    // The same person can be a customer of both.
+    own: () => ['/customers', { name: `${MARK} Customer`, email: 'zebra-customer@example.com' }],
+  },
+  'GET /customers/:customerId': {
+    permission: 'customers.read',
+    attacks: () => [[`/customers/${a.customerId}`]],
+    own: () => [`/customers/${b.customerId}`],
+  },
+  'PATCH /customers/:customerId': {
+    permission: 'customers.write',
+    attacks: () => [[`/customers/${a.customerId}`, { name: 'Taken over' }]],
+  },
+  'POST /customers/:customerId/block': {
+    permission: 'customers.block',
+    attacks: () => [[`/customers/${a.customerId}/block`]],
+  },
+  'POST /customers/:customerId/unblock': {
+    permission: 'customers.block',
+    attacks: () => [[`/customers/${a.customerId}/unblock`]],
+  },
+  'DELETE /customers/:customerId': {
+    permission: 'customers.delete',
+    attacks: () => [[`/customers/${a.customerId}`]],
+  },
+  'GET /categories': {
+    permission: 'taxonomy.read',
+    own: () => ['/categories?includeArchived=true'],
+  },
+  'POST /categories': {
+    permission: 'taxonomy.manage',
+    attacks: () => [['/categories', { name: 'Spies', defaultTeamId: a.teamId }]],
+    own: () => ['/categories', { name: `${MARK} Category` }],
+  },
+  'PATCH /categories/:categoryId': {
+    permission: 'taxonomy.manage',
+    attacks: () => [
+      [`/categories/${a.categoryId}`, { name: 'Taken over' }],
+      [`/categories/${b.categoryId}`, { defaultTeamId: a.teamId }],
+    ],
+  },
+  'GET /tags': { permission: 'taxonomy.read', own: () => ['/tags'] },
+  'POST /tags': {
+    permission: 'taxonomy.manage',
+    own: () => ['/tags', { name: `${MARK} Tag`, color: 'red' }],
+  },
+  'PATCH /tags/:tagId': {
+    permission: 'taxonomy.manage',
+    attacks: () => [[`/tags/${a.tagId}`, { name: 'Taken over' }]],
+  },
+  'DELETE /tags/:tagId': {
+    permission: 'taxonomy.manage',
+    attacks: () => [[`/tags/${a.tagId}`]],
+  },
+  'GET /tickets': { permission: 'tickets.read', own: () => ['/tickets?q=Zebra'] },
+  'GET /tickets/counts': { permission: 'tickets.read', own: () => ['/tickets/counts'] },
+  'POST /tickets': {
+    permission: 'tickets.create',
+    attacks: () => {
+      const valid = { subject: 'Spy', description: 'Spy', customerId: b.customerId };
+      return [
+        ['/tickets', { ...valid, customerId: a.customerId }],
+        ['/tickets', { ...valid, categoryId: a.categoryId }],
+        ['/tickets', { ...valid, tagIds: [b.tagId, a.tagId] }],
+        ['/tickets', { ...valid, assignedTeamId: a.teamId }],
+      ];
+    },
+    own: () => [
+      '/tickets',
+      {
+        subject: 'Mine',
+        description: 'Mine',
+        customer: { name: 'Someone', email: 'zebra-customer@example.com' },
+      },
+    ],
+  },
+  'POST /tickets/bulk': {
+    permission: 'tickets.bulk',
+    // Tickets of A answer 200 with a failure for each ticket. A test below covers that.
+    attacks: () => [
+      ['/tickets/bulk', { ticketIds: [], action: { type: 'delete', organizationId: a.org } }],
+    ],
+  },
+  'GET /tickets/:ticketId': {
+    permission: 'tickets.read',
+    attacks: () => [[`/tickets/${a.ticketId}`]],
+    own: () => [`/tickets/${b.ticketId}`],
+  },
+  'PATCH /tickets/:ticketId': {
+    permission: 'tickets.update',
+    attacks: () => [
+      [`/tickets/${a.ticketId}`, { version: 1, subject: 'Taken over' }],
+      [`/tickets/${b.ticketId}`, { version: 1, categoryId: a.categoryId }],
+      [`/tickets/${b.ticketId}`, { version: 1, tagIds: [a.tagId] }],
+    ],
+  },
+  'PATCH /tickets/:ticketId/assign': {
+    permission: 'tickets.assign',
+    attacks: () => [
+      [`/tickets/${a.ticketId}/assign`, { version: 1, assignedAgentId: b.agent.id }],
+      [`/tickets/${b.ticketId}/assign`, { version: 1, assignedTeamId: a.teamId }],
+    ],
+  },
+  'PATCH /tickets/:ticketId/status': {
+    permission: 'tickets.change_status',
+    attacks: () => [[`/tickets/${a.ticketId}/status`, { version: 1, status: 'resolved' }]],
+  },
+  'DELETE /tickets/:ticketId': {
+    permission: 'tickets.delete',
+    attacks: () => [[`/tickets/${a.ticketId}`]],
+  },
+  'POST /tickets/:ticketId/restore': {
+    permission: 'tickets.delete',
+    attacks: () => [[`/tickets/${a.ticketId}/restore`]],
+  },
+  'GET /tickets/:ticketId/activity': {
+    permission: 'tickets.read',
+    attacks: () => [[`/tickets/${a.ticketId}/activity`]],
+    own: () => [`/tickets/${b.ticketId}/activity`],
   },
 };
 
@@ -203,7 +337,41 @@ async function createFixture(name: string, slug: string): Promise<Fixture> {
     .post(`/workspaces/${world.org}/invitations`, invited)
     .expect(201);
   await t.background.idle();
-  return { ...world, agent, teamId: team.id, invitationId: dataOf<{ id: string }>(invitation).id };
+
+  const owner = t.as(world.owner);
+  const category = await owner
+    .post('/categories', { name: `${name} Category`, defaultTeamId: team.id })
+    .expect(201);
+  const tag = await owner.post('/tags', { name: `${name} Tag`, color: 'blue' }).expect(201);
+  const customer = await owner
+    .post('/customers', {
+      name: `${name} Customer`,
+      email: `${name.toLowerCase()}-customer@example.com`,
+    })
+    .expect(201);
+  const ids = {
+    categoryId: dataOf<{ id: string }>(category).id,
+    tagId: dataOf<Tag>(tag).id,
+    customerId: dataOf<Customer>(customer).id,
+  };
+  const ticket = await owner
+    .post('/tickets', {
+      subject: `${name} subject`,
+      description: `${name} description`,
+      customerId: ids.customerId,
+      categoryId: ids.categoryId,
+      tagIds: [ids.tagId],
+      assignedAgentId: agent.id,
+    })
+    .expect(201);
+  return {
+    ...world,
+    ...ids,
+    agent,
+    teamId: team.id,
+    invitationId: dataOf<{ id: string }>(invitation).id,
+    ticketId: dataOf<TicketDetail>(ticket).id,
+  };
 }
 
 /** Everything stored for organization A, to prove that an attack changed nothing. */
@@ -222,13 +390,17 @@ const methodOf = (route: string) =>
   route.split(' ')[0]!.toLowerCase() as 'get' | 'post' | 'patch' | 'put' | 'delete';
 
 /** Puts real IDs of one organization into a route pattern. */
-const fill = (route: string, { org, agent, teamId, invitationId }: Fixture) =>
+const fill = (route: string, { org, agent, ...ids }: Fixture) =>
   route
     .split(' ')[1]!
     .replace(':workspaceId', org)
     .replace(':membershipId', agent.id)
-    .replace(':teamId', teamId)
-    .replace(':invitationId', invitationId);
+    .replace(':teamId', ids.teamId)
+    .replace(':invitationId', ids.invitationId)
+    .replace(':customerId', ids.customerId)
+    .replace(':categoryId', ids.categoryId)
+    .replace(':tagId', ids.tagId)
+    .replace(':ticketId', ids.ticketId);
 
 const routes = Object.entries(TENANT_ROUTES);
 
@@ -258,13 +430,77 @@ describe('organization B against organization A', () => {
       const [path, body] = own!();
       const response = await t.raw(methodOf(route), path, b.owner.accessToken, body);
       expect(response.status).toBeLessThan(300);
-      for (const secret of [a.org, a.agent.id, a.owner.id, a.teamId, a.invitationId]) {
+      for (const secret of [
+        a.org,
+        a.agent.id,
+        a.owner.id,
+        a.teamId,
+        a.invitationId,
+        a.categoryId,
+        a.tagId,
+        a.customerId,
+        a.ticketId,
+      ]) {
         expect(response.text).not.toContain(secret);
       }
       if (!body) expect(response.text).not.toMatch(new RegExp(MARK, 'i'));
       expect(await snapshotOfA()).toBe(before);
     },
   );
+});
+
+describe('one answer for something else than 404 or 422', () => {
+  it('is that an assignee of A is refused like an unknown one', async () => {
+    const before = await snapshotOfA();
+    const owner = t.as(b.owner);
+    const answers = [];
+    for (const assignedAgentId of [a.agent.id, a.owner.id, NO_ID]) {
+      const path = `/tickets/${b.ticketId}/assign`;
+      const response = await owner.patch(path, { version: 1, assignedAgentId }).expect(409);
+      const { code, message } = errorOf(response);
+      answers.push(`${code} ${message}`);
+      const ticket = {
+        subject: 'Spy',
+        description: 'Spy',
+        customerId: b.customerId,
+        assignedAgentId,
+      };
+      expect(codeOf(await owner.post('/tickets', ticket).expect(409))).toBe('INVALID_ASSIGNEE');
+    }
+    expect(new Set(answers).size).toBe(1);
+    expect(await snapshotOfA()).toBe(before);
+  });
+
+  it('is that a bulk action reports each ticket of A as not found', async () => {
+    const before = await snapshotOfA();
+    const own = { ticketIds: [b.ticketId] };
+    const actions = [
+      { type: 'status', status: 'resolved' },
+      { type: 'priority', priority: 'urgent' },
+      { type: 'add_tags', tagIds: [b.tagId] },
+      { type: 'assign', assignedAgentId: b.agent.id },
+      { type: 'delete' },
+    ];
+    for (const action of actions) {
+      const body = { ticketIds: [a.ticketId], action };
+      const response = await t.as(b.owner).post('/tickets/bulk', body).expect(200);
+      expect(dataOf<BulkTicketResult[]>(response)[0]?.error?.code).toBe('NOT_FOUND');
+    }
+    const spying = [
+      { type: 'add_tags', tagIds: [a.tagId] },
+      { type: 'assign', assignedTeamId: a.teamId },
+      { type: 'assign', assignedAgentId: a.agent.id },
+    ];
+    for (const action of spying) {
+      const response = await t
+        .as(b.owner)
+        .post('/tickets/bulk', { ...own, action })
+        .expect(200);
+      expect(dataOf<BulkTicketResult[]>(response)[0]?.ok).toBe(false);
+      expect(response.text).not.toMatch(new RegExp(MARK, 'i'));
+    }
+    expect(await snapshotOfA()).toBe(before);
+  });
 });
 
 describe('the workspace in the token', () => {

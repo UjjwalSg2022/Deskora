@@ -45,6 +45,11 @@ export function scoped<T extends TenantOwned>(model: Model<T>, { organizationId 
       return document as HydratedDocument<T>;
     },
 
+    async createMany(list: NewFields<T>[]): Promise<void> {
+      if (list.length === 0) return;
+      await model.insertMany(list.map((fields) => ({ ...fields, organizationId })));
+    },
+
     /** Returns the changed document, or null if nothing matched. */
     updateOne: (filter: Filter<T>, update: UpdateQuery<T>) =>
       model
@@ -52,10 +57,23 @@ export function scoped<T extends TenantOwned>(model: Model<T>, { organizationId 
         .exec(),
 
     /** Returns how many documents matched. */
-    async updateMany(filter: Filter<T>, update: UpdateQuery<T>): Promise<number> {
-      const result = await model.updateMany(within(filter), update, { runValidators: true }).exec();
+    async updateMany(
+      filter: Filter<T>,
+      update: UpdateQuery<T>,
+      { timestamps = true }: { timestamps?: boolean } = {},
+    ): Promise<number> {
+      const options = { runValidators: true, timestamps };
+      const result = await model.updateMany(within(filter), update, options).exec();
       return result.matchedCount;
     },
+
+    async deleteOne(filter: Filter<T>): Promise<boolean> {
+      const result = await model.deleteOne(within(filter)).exec();
+      return result.deletedCount === 1;
+    },
+
+    distinct: (field: string, filter: Filter<T>) =>
+      model.distinct(field, within(filter)).exec() as Promise<unknown[]>,
 
     aggregate: <R>(match: Record<string, unknown>, ...stages: PipelineStage[]) =>
       model

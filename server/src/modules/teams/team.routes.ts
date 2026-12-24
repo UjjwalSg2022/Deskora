@@ -1,9 +1,11 @@
 import {
+  archiveTeamSchema,
   createTeamSchema,
   listTeamsSchema,
   setTeamMembersSchema,
   updateTeamSchema,
   type ApiSuccess,
+  type ArchiveTeamInput,
   type CreateTeamInput,
   type SetTeamMembersInput,
   type TeamDetail,
@@ -46,8 +48,9 @@ const setMembers: Body<SetTeamMembersInput> = async (req, res) => {
   send(res, await teams.setMembers(tenantOf(req), id, req.body.membershipIds));
 };
 
-const archive: RequestHandler<Params> = async (req, res) => {
-  send(res, await teams.archive(tenantOf(req), pathId(req.params.teamId)));
+const archive: Body<ArchiveTeamInput> = async (req, res) => {
+  const id = pathId(req.params.teamId);
+  send(res, await teams.archive(tenantOf(req), id, req.body.moveTicketsToTeamId));
 };
 
 export function teamRoutes({ guards: { inWorkspace } }: { guards: Guards }): Router {
@@ -58,6 +61,6 @@ export function teamRoutes({ guards: { inWorkspace } }: { guards: Guards }): Rou
   router.get('/:teamId', inWorkspace('teams.read'), get);
   router.patch('/:teamId', manage, validateBody(updateTeamSchema), update);
   router.put('/:teamId/members', manage, validateBody(setTeamMembersSchema), setMembers);
-  router.post('/:teamId/archive', manage, archive);
+  router.post('/:teamId/archive', manage, validateBody(archiveTeamSchema), archive);
   return router;
 }

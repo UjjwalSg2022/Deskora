@@ -19,6 +19,10 @@ export const findById = (id: string): Promise<OrganizationDocument | null> =>
 export const findByIds = (ids: string[]): Promise<OrganizationDocument[]> =>
   OrganizationModel.find({ _id: mongoose.trusted({ $in: ids }) }).exec();
 
+/** For data migrations only. A request never looks at more than one organization. */
+export const listAllIds = async (): Promise<string[]> =>
+  (await OrganizationModel.find().select('_id').exec()).map((organization) => organization.id);
+
 export async function slugExists(slug: string): Promise<boolean> {
   return (await OrganizationModel.exists({ slug })) !== null;
 }

@@ -2,7 +2,7 @@
 
 Deskora is a multi-tenant customer support platform: tickets, real-time conversations, SLAs, a knowledge base and reports, with strict separation between organizations.
 
-**Status: Phase 3 of 12, workspaces.** The API covers accounts and sessions, workspaces, members with roles, email invitations, teams and an audit trail, and keeps every workspace's data apart. The screens come in Phase 5, so for now you try it with `pnpm demo:workspaces`. The full plan is in [docs/blueprint](docs/blueprint/00-overview.md).
+**Status: Phase 4 of 12, ticket backend.** The API covers accounts and sessions, workspaces with roles and teams, and tickets with customers, categories, tags, assignment, a status lifecycle, search, bulk actions and history. It keeps every workspace's data apart. The screens come in Phase 5, so for now you try it with `pnpm demo:tickets`. The full plan is in [docs/blueprint](docs/blueprint/00-overview.md).
 
 ## Stack
 
@@ -30,7 +30,7 @@ pnpm dev
 | http://localhost:4000/api/v1/health/ready | `{"data":{"status":"ok"}}`                                           |
 | http://localhost:8025                     | Mailpit, the local inbox. Every email Deskora sends arrives here     |
 
-To see it work, keep `pnpm dev` running and run `pnpm demo:workspaces` in a second terminal. It creates two companies, invites an agent into both, shows that neither company can reach the other, and prints each request with its answer. `pnpm demo:auth` does the same for sign-up, sessions and passwords.
+To see it work, keep `pnpm dev` running and run `pnpm demo:tickets` in a second terminal. It takes one ticket from creation to closing, tries the mistakes that Deskora refuses, and prints each request with its answer. `pnpm demo:workspaces` does the same for two companies that cannot reach each other, and `pnpm demo:auth` for sign-up, sessions and passwords.
 
 ## Commands
 
@@ -40,6 +40,8 @@ To see it work, keep `pnpm dev` running and run `pnpm demo:workspaces` in a seco
 | `pnpm test`                    | Runs all tests. Needs `pnpm services:up` first                                           |
 | `pnpm demo:auth`               | Walks through the authentication API and prints every step                               |
 | `pnpm demo:workspaces`         | Walks through workspaces, invitations, roles and isolation                               |
+| `pnpm demo:tickets`            | Walks through the life of a ticket                                                       |
+| `pnpm migrate:categories`      | Adds starter categories to workspaces from before Phase 4                                |
 | `pnpm check`                   | Format, lint, types, tests and build: the same checks as CI, except the dependency audit |
 | `pnpm format`                  | Formats every file                                                                       |
 | `pnpm build` then `pnpm start` | Runs the built API                                                                       |
@@ -74,6 +76,7 @@ The server checks these at startup and stops with a list of problems if any are 
 - [Architecture as built](docs/architecture.md)
 - [Authentication](docs/authentication.md): how sign-in works and why
 - [Workspaces and tenant isolation](docs/workspaces.md): how companies are kept apart, and how to add a tenant collection
+- [Tickets](docs/tickets.md): lifecycle, assignment, visibility and history
 - [Blueprint](docs/blueprint/00-overview.md): requirements, permissions, database, API and delivery plan
 - [Decisions](docs/decisions)
 
