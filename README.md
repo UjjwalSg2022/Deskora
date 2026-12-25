@@ -2,17 +2,17 @@
 
 Deskora is a multi-tenant customer support platform: tickets, real-time conversations, SLAs, a knowledge base and reports, with strict separation between organizations.
 
-**Status: Phase 8 of 12, customer portal and knowledge base.** People can sign up, create a workspace, invite colleagues, and work on tickets in the browser: reply, write internal notes, and see new messages, typing and changes live. Every ticket has deadlines that the server watches, and people get notifications in the app and by email. Each workspace's data stays apart. Customers have a portal with a help center, where they send requests, add files, follow the answers and rate them. The full plan is in [docs/blueprint](docs/blueprint/00-overview.md).
+**Status: Phase 9 of 12, analytics and reports.** People can sign up, create a workspace, invite colleagues, and work on tickets in the browser: reply, write internal notes, and see new messages, typing and changes live. Every ticket has deadlines that the server watches, and people get notifications in the app and by email. Each workspace's data stays apart. Customers have a portal with a help center, where they send requests, add files, follow the answers and rate them. Owners and admins see reports on speed, promises and satisfaction, and the owner has an audit log. The full plan is in [docs/blueprint](docs/blueprint/00-overview.md).
 
 ## Stack
 
-| Part      | Technology                                                                                                 |
-| --------- | ---------------------------------------------------------------------------------------------------------- |
-| `client/` | React 19, Vite, Tailwind CSS 4, Redux Toolkit with RTK Query, React Router, React Hook Form, Radix, Motion |
-| `server/` | Node.js 24, Express 5, Socket.io, MongoDB with Mongoose, Redis, BullMQ, Luxon, Zod, Argon2id, Pino         |
-| `shared/` | Input rules, permission matrix, error codes and response types used by both                                |
-| `e2e/`    | Browser tests with Playwright and axe                                                                      |
-| Tests     | Vitest, Supertest, React Testing Library, MSW                                                              |
+| Part      | Technology                                                                                                           |
+| --------- | -------------------------------------------------------------------------------------------------------------------- |
+| `client/` | React 19, Vite, Tailwind CSS 4, Redux Toolkit with RTK Query, React Router, React Hook Form, Radix, Motion, Recharts |
+| `server/` | Node.js 24, Express 5, Socket.io, MongoDB with Mongoose, Redis, BullMQ, Luxon, Zod, Argon2id, Pino                   |
+| `shared/` | Input rules, permission matrix, error codes and response types used by both                                          |
+| `e2e/`    | Browser tests with Playwright and axe                                                                                |
+| Tests     | Vitest, Supertest, React Testing Library, MSW                                                                        |
 
 ## Run it locally
 
@@ -37,6 +37,8 @@ pnpm dev
 
 **Try a deadline:** `pnpm demo:sla` creates a ticket, moves its clock back by an hour and waits for the job. After at most about a minute you see the breach, the higher priority and the notification, and the email in Mailpit.
 
+**See the reports:** `pnpm demo:reports` creates a workspace with a few months of invented tickets, and prints a login for it.
+
 The demos show the API without the screens. Keep `pnpm dev` running and run `pnpm demo:tickets` in a second terminal. That takes one ticket from creation to closing, tries the mistakes that Deskora refuses, and prints each request with its answer. `pnpm demo:conversations` shows a conversation from both sides, `pnpm demo:workspaces` does the same for two companies that cannot reach each other, and `pnpm demo:auth` for sign-up, sessions and passwords.
 
 ## Commands
@@ -52,6 +54,7 @@ The demos show the API without the screens. Keep `pnpm dev` running and run `pnp
 | `pnpm demo:tickets`                    | Walks through the life of a ticket                                                                             |
 | `pnpm demo:conversations`              | Walks through replies, notes and live updates, from both sides                                                 |
 | `pnpm demo:sla`                        | Lets a ticket miss its deadline, and shows what happens                                                        |
+| `pnpm demo:reports`                    | Creates a workspace full of invented tickets, to look at the reports                                           |
 | `pnpm migrate:categories`              | Adds starter categories to workspaces from before Phase 4                                                      |
 | `pnpm migrate:sla`                     | Adds the default SLA policy to workspaces from before Phase 7                                                  |
 | `pnpm dev:worker`, `pnpm start:worker` | Runs the background jobs in a process of their own. Needs `RUN_WORKER_IN_API=false`                            |
@@ -101,6 +104,7 @@ The server checks these at startup and stops with a list of problems if any are 
 - [Attachments](docs/attachments.md): uploads, checks, private downloads and Cloudinary
 - [SLA](docs/sla.md): policies, business hours, clocks and breaches
 - [Background jobs and notifications](docs/background-jobs.md): queues, the worker, emails and what happens without Redis
+- [Reports and the audit log](docs/analytics.md): what each number means, who sees it and how it is counted
 - [Frontend](docs/frontend.md): how the screens are built, sessions, roles and shortcuts
 - [Blueprint](docs/blueprint/00-overview.md): requirements, permissions, database, API and delivery plan
 - [Decisions](docs/decisions)

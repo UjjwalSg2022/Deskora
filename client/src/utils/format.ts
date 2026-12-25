@@ -20,6 +20,22 @@ export function formatAgo(iso: string, now = Date.now()): string {
   return formatDate(iso);
 }
 
+const inUtc = (options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' });
+const DAY_FORMATS = {
+  day: inUtc({ day: 'numeric', month: 'short' }),
+  month: inUtc({ month: 'short', year: 'numeric' }),
+};
+/** A calendar day such as 2026-12-24, which is the same day in every timezone. */
+export const formatDay = (day: string, look: keyof typeof DAY_FORMATS = 'day') =>
+  DAY_FORMATS[look].format(Date.parse(day));
+
+/** 0.873 becomes "87%". Only a full share is 100%, and only nothing is 0%. */
+export function formatShare(share: number): string {
+  if (share > 0 && share < 0.01) return '<1%';
+  return `${share < 1 ? Math.min(99, Math.round(share * 100)) : 100}%`;
+}
+
 /** What the browser is set to, such as Asia/Kolkata. */
 export const deviceTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 

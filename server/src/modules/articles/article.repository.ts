@@ -2,8 +2,9 @@ import type { ArticleStatus, ArticleVisibility } from '@deskora/shared';
 import mongoose, { type Types } from 'mongoose';
 import { scoped, toId } from '../../tenancy/scoped';
 import type { TenantScope } from '../../tenancy/tenant-context';
+import { olderThan, type Position } from '../../utils/cursor';
 import { ArticleCategoryModel, type ArticleCategoryDocument } from './article-category.model';
-import { ArticleFeedbackModel } from './article-feedback.model';
+import { ArticleFeedbackModel, type ArticleFeedbackDocument } from './article-feedback.model';
 import { ArticleModel, type ArticleDocument } from './article.model';
 
 const articles = (tenant: TenantScope) => scoped(ArticleModel, tenant);
@@ -180,3 +181,20 @@ export async function vote(
   const change = { [counted]: 1, ...(before && { [other]: -1 }) };
   await articles(tenant).updateMany({ _id: articleId }, { $inc: change }, KEEP_DATE);
 }
+
+/** What readers missed, newest first. */
+export const listComments = (
+  tenant: TenantScope,
+  articleId: string,
+  { after, limit }: { after?: Position; limit: number },
+) =>
+  feedback(tenant)
+    .find({
+      articleId: toId(articleId),
+      helpful: false,
+      comment: mongoose.trusted({ $type: 'string' }),
+      ...(after && olderThan(after)),
+    })
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(limit)
+    .exec() as unknown as Promise<ArticleFeedbackDocument[]>;

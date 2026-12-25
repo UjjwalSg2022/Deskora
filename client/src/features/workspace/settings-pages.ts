@@ -6,6 +6,7 @@ const PAGES: { path: string; label: string; needs: Permission }[] = [
   { path: 'teams', label: 'Teams', needs: 'teams.manage' },
   { path: 'taxonomy', label: 'Categories and tags', needs: 'taxonomy.manage' },
   { path: 'sla', label: 'SLA and hours', needs: 'sla.manage' },
+  { path: 'audit-log', label: 'Audit log', needs: 'audit.read' },
 ];
 
 /** The settings that this person may open, in the order of the tabs. */

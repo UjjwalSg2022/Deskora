@@ -57,6 +57,10 @@ See [portal.md](portal.md), [knowledge-base.md](knowledge-base.md) and [attachme
 
 See [sla.md](sla.md) and [background-jobs.md](background-jobs.md). `jobs/` holds what the worker does, and `queues/` how work gets there.
 
+## Reports and the audit log
+
+See [analytics.md](analytics.md). `modules/analytics/` decides what a report shows, and the modules that own the data count it.
+
 ## Frontend
 
 See [frontend.md](frontend.md).
@@ -70,6 +74,7 @@ Services must not import each other in a circle. Where two modules need each oth
 | Records, needed by others                   | Rules, which need others                         |
 | ------------------------------------------- | ------------------------------------------------ |
 | `memberships/membership.service.ts`         | `memberships/member.service.ts`                  |
+| `audit-logs/audit-log.service.ts`           | `audit-logs/audit-log-reader.service.ts`         |
 | `organizations/organization.service.ts`     | `organizations/workspace.service.ts`             |
 | `invitations/invitation-records.service.ts` | `invitations/invitation.service.ts`              |
 | `teams/team-records.service.ts`             | `teams/team.service.ts`                          |

@@ -478,7 +478,7 @@ Security and administration events, separate from ticket history.
 | `helpful` | Boolean | Yes |  |
 | `comment` | String | No | Up to 500 characters |
 
-- **Indexes:** unique `{ organizationId, articleId, voterKey }`.
+- **Indexes:** unique `{ organizationId, articleId, voterKey }`; `{ organizationId, articleId, createdAt }` for the comments.
 - Voting again changes the earlier vote. A visitor who clears cookies can vote again, which is acceptable for a helpfulness signal.
 
 ## Data lifecycle

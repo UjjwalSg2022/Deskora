@@ -54,6 +54,7 @@ describe('navigation', () => {
       'Teams',
       'Categories and tags',
       'SLA and hours',
+      'Audit log',
     ]);
   });
 

@@ -29,7 +29,7 @@ How tickets, customers, categories and tags work, as built in Phase 4. Deadlines
 | Closed      | Nothing. Closed is final       |
 
 - In Progress needs an agent. If the agent goes away, the ticket becomes Open again.
-- Resolving stores who solved it, in which team and after how many minutes, for the reports in Phase 9.
+- Resolving stores who solved it, in which team and after how many minutes, for the [reports](analytics.md).
 - Resolving also stores when the ticket should close by itself. A job does that every 15 minutes.
 - The table is `TICKET_TRANSITIONS` in the shared package. The API enforces it, and each ticket lists its `allowedTransitions`, so the screens never need their own copy.
 

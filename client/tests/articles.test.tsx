@@ -1,10 +1,11 @@
 import type { Article } from '@deskora/shared';
-import { screen, waitFor } from '@testing-library/react';
+import { cleanup, screen, waitFor } from '@testing-library/react';
 import { http } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { apiServer } from './api-server';
 import { fail, idOf, me, noContent, ok, openApp, page, signIn, url } from './support';
 
+const NOW = '2026-12-24T08:00:00.000Z';
 const LIST = '/app/acme/articles';
 const BILLING = { id: idOf(92), name: 'Billing', slug: 'billing', order: 0 };
 const article = (changes: Partial<Article> = {}): Article => ({
@@ -101,6 +102,30 @@ describe('articles', () => {
     await user.click(await screen.findByRole('button', { name: 'Categories' }));
     await user.click(await screen.findByRole('button', { name: 'Delete Billing' }));
     expect(await screen.findByText('Move or delete the articles first.')).toBeVisible();
+  });
+
+  it('show managers what readers missed, and agents not', async () => {
+    let asked = 0;
+    apiServer.use(
+      http.get(url('/articles/:id'), () =>
+        ok(article({ status: 'published', notHelpfulCount: 1 })),
+      ),
+      http.get(url('/articles/:id/comments'), () => {
+        asked += 1;
+        const comment = { id: idOf(95), comment: 'No word about cards.', createdAt: NOW };
+        return ok([comment], { nextCursor: null, hasMore: false });
+      }),
+    );
+    signIn();
+    openApp(`${LIST}/${idOf(91)}`);
+    expect(await screen.findByText('No word about cards.')).toBeVisible();
+
+    cleanup();
+    signIn(me('agent'));
+    openApp(`${LIST}/${idOf(91)}`);
+    expect(await screen.findByRole('heading', { name: 'Steps' })).toBeVisible();
+    expect(screen.queryByText('What readers missed')).not.toBeInTheDocument();
+    expect(asked).toBe(1);
   });
 
   it('are deleted after a question', async () => {

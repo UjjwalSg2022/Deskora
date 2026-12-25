@@ -43,6 +43,9 @@ function isTimezone(value: string): boolean {
   }
 }
 
+/** A day such as 2026-12-24, without a time and a timezone. */
+export const calendarDay = z.iso.date('Use a day such as 2026-12-24.');
+
 export const objectId = z.string().regex(/^[0-9a-f]{24}$/, 'This ID is not valid.');
 
 /** IDs without repeats, so services can compare how many were asked for and found. */

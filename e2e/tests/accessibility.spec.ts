@@ -57,6 +57,10 @@ test('the main pages have no detectable accessibility problems', async ({ page }
   await check(`${app}/settings/teams`, 'Teams');
   await check(`${app}/settings/taxonomy`, 'Categories and tags');
   await check(`${app}/settings/sla`, 'SLA and hours');
+  await check(`${app}/settings/audit-log`, 'Audit log');
+  for (const name of ['Overview', 'Tickets', 'Agents', 'Teams', 'SLA', 'Satisfaction']) {
+    await check(`${app}/reports/${name.toLowerCase()}`, `${name} report`);
+  }
 });
 
 test('the customer portal has no detectable accessibility problems', async ({ page: asha }) => {

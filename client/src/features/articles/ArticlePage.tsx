@@ -18,6 +18,7 @@ import {
   useGetArticleQuery,
   useSetPublishedMutation,
 } from './article-api';
+import { ArticleComments } from './ArticleComments';
 import { ArticleBadges } from './article-badges';
 
 export function ArticlePage() {
@@ -39,7 +40,7 @@ export function ArticlePage() {
 }
 
 function Reader({ article }: { article: Article }) {
-  const { id, title, body, category, updatedAt, viewCount } = article;
+  const { id, title, body, category, updatedAt, viewCount, notHelpfulCount } = article;
   const { can, to, workspace } = useWorkspace();
   const navigate = useNavigate();
   const toast = useToast();
@@ -113,6 +114,7 @@ function Reader({ article }: { article: Article }) {
         </div>
       </header>
       <Markdown look="article">{body}</Markdown>
+      {can('articles.manage') && notHelpfulCount > 0 && <ArticleComments articleId={id} />}
       <ConfirmDialog
         open={asking}
         onClose={() => setAsking(false)}

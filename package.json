@@ -27,6 +27,7 @@
     "demo:tickets": "pnpm --filter @deskora/server run demo:tickets",
     "demo:conversations": "pnpm --filter @deskora/server run demo:conversations",
     "demo:sla": "pnpm --filter @deskora/server run demo:sla",
+    "demo:reports": "pnpm --filter @deskora/server run demo:reports",
     "migrate:categories": "pnpm --filter @deskora/server run migrate:categories",
     "migrate:sla": "pnpm --filter @deskora/server run migrate:sla",
     "services:up": "docker compose up --detach --wait",

@@ -11,6 +11,7 @@ import { useGetTicketCountsQuery, useListTicketsQuery } from '../tickets/ticket-
 import { toApiParams, readFilters, type TicketView } from '../tickets/ticket-filters';
 import { TicketRows } from '../tickets/TicketRows';
 import { usePolling } from '../live/live-context';
+import { LastDays } from './LastDays';
 import { useWorkspace } from '../workspace/workspace-context';
 
 export function DashboardPage() {
@@ -77,6 +78,7 @@ export function DashboardPage() {
               </ul>
             </Card>
           </section>
+          <LastDays />
           <ShortList
             title="Waiting for an agent"
             view="unassigned"

@@ -11,9 +11,13 @@ import { createRateLimit } from './middlewares/rate-limit';
 import { requestLogger } from './middlewares/request-logger';
 import { securityMiddleware } from './middlewares/security';
 import { receiveFile } from './middlewares/upload';
+import { analyticsRoutes } from './modules/analytics/analytics.routes';
+import { createAnalyticsService } from './modules/analytics/analytics.service';
+import { createReportCache } from './modules/analytics/report-cache';
 import { articleCategoryRoutes, articleRoutes } from './modules/articles/article.routes';
 import { attachmentRoutes } from './modules/attachments/attachment.routes';
 import { createAttachmentService } from './modules/attachments/attachment.service';
+import { auditLogRoutes } from './modules/audit-logs/audit-log.routes';
 import { createAccessTokens, createPortalTokens } from './modules/auth/access-token';
 import { authRoutes } from './modules/auth/auth.routes';
 import { createAuthService } from './modules/auth/auth.service';
@@ -82,6 +86,7 @@ export function featureRoutes(dependencies: AppDependencies): [path: string, rou
     // One for all, because it also counts how many files are in memory.
     receiveFile: receiveFile(),
   };
+  const analytics = createAnalyticsService({ cached: createReportCache({ redis, logger }) });
   const invitations = { ...shared, service: createInvitationService(sending) };
 
   return [
@@ -105,6 +110,8 @@ export function featureRoutes(dependencies: AppDependencies): [path: string, rou
     ['/attachments', attachmentRoutes({ ...shared, ...attachments })],
     ['/articles', articleRoutes(shared)],
     ['/article-categories', articleCategoryRoutes(shared)],
+    ['/analytics', analyticsRoutes({ ...shared, service: analytics })],
+    ['/audit-logs', auditLogRoutes(shared)],
     ['/portal', helpCenterRoutes({ ...inPortal, secure })],
     [
       '/portal',

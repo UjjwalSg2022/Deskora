@@ -266,6 +266,7 @@ Staff cannot change a customer’s email, because that would hand the account to
 | POST `/articles/:id/publish` | `articles.manage` | None | 200 Article | None |
 | POST `/articles/:id/unpublish` | `articles.manage` | None | 200 Article | None |
 | DELETE `/articles/:id` | `articles.manage` | None | 204 | None |
+| GET `/articles/:id/comments` | `articles.manage` | `cursor?`, `limit?` | 200 list of comments with a "No", newest first | None |
 | GET `/article-categories` | `articles.read` | None | 200 list | None |
 | POST `/article-categories` | `articles.manage` | `name`, `order?` | 201 category | 409 `NAME_TAKEN` |
 | PATCH `/article-categories/:id` | `articles.manage` | `name?`, `order?` | 200 category | 409 `NAME_TAKEN` |
@@ -273,14 +274,14 @@ Staff cannot change a customer’s email, because that would hand the account to
 
 ## Analytics
 
-All reports take `from`, `to`, and optional `teamId`. The range is at most 366 days and uses the workspace timezone.
+All reports take `from`, `to`, and optional `teamId`. The range is at most 366 days and uses the workspace timezone. `tickets` and `csat` also take `interval` (`day`, `week` or `month`).
 
 | Endpoint | Access | Success |
 | --- | --- | --- |
 | GET `/analytics/overview` | `analytics.org` | Totals by status, median and average response and resolution time, SLA compliance, CSAT, change from the previous period |
 | GET `/analytics/tickets` | `analytics.org` | Created and resolved per day, week or month (`interval`), split by priority and category |
 | GET `/analytics/agents` | `analytics.org` | Per agent: assigned, resolved, response and resolution time, SLA, CSAT |
-| GET `/analytics/teams` | `analytics.team` | The same per team; team leads get only teams they lead |
+| GET `/analytics/teams` | `analytics.team` | The same per team; team leads get only teams they lead, and 403 for another one |
 | GET `/analytics/sla` | `analytics.org` | Met and breached, by priority and target |
 | GET `/analytics/csat` | `analytics.org` | Score spread, trend and recent comments |
 | GET `/analytics/me` | `analytics.self` | Own numbers |
@@ -293,7 +294,7 @@ All reports take `from`, `to`, and optional `teamId`. The range is at most 366 d
 | Resolution time | Creation to latest resolution, elapsed time, for tickets resolved in the range |
 | SLA compliance | For tickets created in the range: clocks met on time, divided by clocks met or breached |
 | CSAT | Ratings of 4 or 5, divided by all ratings in the range |
-| Agent credit | The agent assigned when the ticket was last resolved, stored as resolvedAgentId |
+| Agent credit | The agent assigned when the ticket was last resolved, stored as resolvedAgentId. Created tickets, first replies and SLA count for the agent who has the ticket now |
 
 ## Customer portal
 

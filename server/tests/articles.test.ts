@@ -1,6 +1,8 @@
 import type {
+  ApiCursorPage,
   Article,
   ArticleCategory,
+  ArticleComment,
   ArticleSummary,
   HelpArticle,
   HelpArticleSummary,
@@ -202,6 +204,43 @@ describe('the help center', () => {
       await ravi.post(`/portal/acme/articles/${slug}/feedback`, { helpful }).expect(204);
     }
     expect(await counts()).toEqual([2, 1]);
+  });
+});
+
+describe('comments of readers', () => {
+  const vote = (slug: string, body: object) =>
+    t.anonymous('post', `/portal/acme/articles/${slug}/feedback`, body).expect(204);
+  const read = async (id: string, query = '', reader = owner) =>
+    t.as(reader).get(`/articles/${id}/comments${query}`);
+
+  it('come newest first, in parts, and only from this article', async () => {
+    const article = await publish(await write());
+    const other = await publish(await write({ title: 'Something else' }));
+    await vote(other.slug, { helpful: false, comment: 'Elsewhere' });
+    await vote(article.slug, { helpful: false });
+    for (const comment of ['First', 'Second', 'Third']) {
+      await vote(article.slug, { helpful: false, comment });
+    }
+    const first = await read(article.id, '?limit=2');
+    const { nextCursor } = (first.body as ApiCursorPage<ArticleComment>).meta;
+    const second = await read(article.id, `?limit=2&cursor=${nextCursor}`);
+    const texts = [first, second].map((response) =>
+      dataOf<ArticleComment[]>(response).map(({ comment }) => comment),
+    );
+    expect(texts).toEqual([['Third', 'Second'], ['First']]);
+    expect(second.body).toMatchObject({ meta: { hasMore: false, nextCursor: null } });
+    // Who wrote it stays private.
+    expect(Object.keys(dataOf<object[]>(second)[0]!).sort()).toEqual([
+      'comment',
+      'createdAt',
+      'id',
+    ]);
+  });
+
+  it('are for managers of articles', async () => {
+    const { id } = await publish(await write());
+    expect((await read(id, '', agent)).status).toBe(403);
+    expect((await read(NO_ID)).status).toBe(404);
   });
 });
 

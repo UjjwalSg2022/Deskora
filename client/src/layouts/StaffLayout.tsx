@@ -1,6 +1,7 @@
 import {
   Bell,
   BookOpen,
+  ChartColumn,
   ChevronsUpDown,
   CircleUser,
   Contact,
@@ -22,6 +23,7 @@ import { buttonClass } from '../components/ui/button-styles';
 import { Dialog } from '../components/ui/Dialog';
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from '../components/ui/Menu';
 import { useLogoutMutation } from '../features/auth/auth-api';
+import { useReportPages } from '../features/reports/reports-pages';
 import { settingsPages } from '../features/workspace/settings-pages';
 import { useCountUnreadQuery } from '../features/notifications/notification-api';
 import { useLive, usePolling } from '../features/live/live-context';
@@ -172,6 +174,7 @@ function Navigation({ onNavigate, onHelp }: NavigationProps) {
   const polling = usePolling();
   const { data: counts } = useGetTicketCountsQuery(undefined, polling);
   const { data: unread } = useCountUnreadQuery(undefined, polling);
+  const reports = useReportPages();
   const firstSettingsPage = settingsPages(can)[0];
   return (
     <nav aria-label="Main" className="flex w-full flex-col gap-1">
@@ -211,6 +214,9 @@ function Navigation({ onNavigate, onHelp }: NavigationProps) {
       <NavItem to={to('customers')} icon={Contact} label="Customers" onNavigate={onNavigate} />
       {can('articles.read') && (
         <NavItem to={to('articles')} icon={BookOpen} label="Articles" onNavigate={onNavigate} />
+      )}
+      {reports && reports.length > 0 && (
+        <NavItem to={to('reports')} icon={ChartColumn} label="Reports" onNavigate={onNavigate} />
       )}
       {firstSettingsPage && (
         <NavItem to={to('settings')} icon={Settings} label="Settings" onNavigate={onNavigate} />
