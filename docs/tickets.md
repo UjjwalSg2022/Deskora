@@ -1,18 +1,21 @@
 # Tickets
 
-How tickets, customers, categories and tags work, as built in Phase 4. The endpoints are listed in [blueprint/06-api.md](blueprint/06-api.md), and the permission matrix is in [blueprint/03-permissions.md](blueprint/03-permissions.md). Tenant isolation works as described in [workspaces.md](workspaces.md).
+How tickets, customers, categories and tags work, as built in Phase 4. Deadlines are described in [sla.md](sla.md). The endpoints are listed in [blueprint/06-api.md](blueprint/06-api.md), and the permission matrix is in [blueprint/03-permissions.md](blueprint/03-permissions.md). Tenant isolation works as described in [workspaces.md](workspaces.md).
 
 ## The files
 
-| File in `server/src/modules/`       | What it holds                                                    |
-| ----------------------------------- | ---------------------------------------------------------------- |
-| `tickets/ticket.service.ts`         | The rules: create, edit, assign, status, bulk, delete, history   |
-| `tickets/ticket.repository.ts`      | Every query, including who may see which ticket                  |
-| `tickets/ticket.view.ts`            | Turns stored tickets into answers, with names loaded in batches  |
-| `tickets/ticket-records.service.ts` | What teams, members, customers and tags need from tickets        |
-| `customers/`                        | People who ask for help. They are not staff users                |
-| `taxonomy/`                         | Categories and tags                                              |
-| `shared/src/tickets.ts`             | Input rules, response types and the status table, for both sides |
+| File in `server/src/modules/`       | What it holds                                                      |
+| ----------------------------------- | ------------------------------------------------------------------ |
+| `tickets/ticket.service.ts`         | The rules: create, edit, assign, status, bulk, delete, history     |
+| `tickets/ticket-writer.ts`          | The one way to save a ticket: with its clocks, version and history |
+| `tickets/ticket-access.ts`          | Who may see a ticket, for notifications                            |
+| `tickets/ticket-jobs.service.ts`    | What the jobs do: check deadlines, close, erase                    |
+| `tickets/ticket.repository.ts`      | Every query, including who may see which ticket                    |
+| `tickets/ticket.view.ts`            | Turns stored tickets into answers, with names loaded in batches    |
+| `tickets/ticket-records.service.ts` | What teams, members, customers and tags need from tickets          |
+| `customers/`                        | People who ask for help. They are not staff users                  |
+| `taxonomy/`                         | Categories and tags                                                |
+| `shared/src/tickets.ts`             | Input rules, response types and the status table, for both sides   |
 
 ## Lifecycle
 
@@ -26,7 +29,7 @@ How tickets, customers, categories and tags work, as built in Phase 4. The endpo
 
 - In Progress needs an agent. If the agent goes away, the ticket becomes Open again.
 - Resolving stores who solved it, in which team and after how many minutes, for the reports in Phase 9.
-- Resolving also stores when the ticket should close by itself. The job that does it comes in Phase 7.
+- Resolving also stores when the ticket should close by itself. A job does that every 15 minutes.
 - The table is `TICKET_TRANSITIONS` in the shared package. The API enforces it, and each ticket lists its `allowedTransitions`, so the screens never need their own copy.
 
 **Simple Hinglish mein:** Ticket ka status ek fixed raaste par chalta hai, jaise courier parcel: "delivered" ke baad seedha "packing" nahi ho sakta. Yeh raasta ek hi table mein likha hai. API usi table se check karti hai aur screen bhi usi se button dikhayegi, isliye dono kabhi alag nahi honge.
@@ -64,7 +67,7 @@ Assigning also touches the member's record. So if someone is assigned and remove
 - **The history never holds a description.** It says only that the description changed.
 - **A new ticket finds its customer by email.** The existing customer is linked, and a different name typed by the agent is ignored.
 - **Bulk actions run one ticket at a time** and answer for each one. One failure does not undo the others.
-- **Deleting is reversible.** The ticket disappears from every list, and owners and admins can restore it. The job that erases it after 30 days comes in Phase 7.
+- **Deleting is reversible.** The ticket disappears from every list, and owners and admins can restore it. A daily job erases it after 30 days.
 - **Anonymising a customer** replaces the name and email, and removes phone and company. The audit log names customers by ID only, so no name stays behind there.
 - **Deleting a tag** takes it off its tickets after the answer. That does not count as a change to them.
 
@@ -81,7 +84,6 @@ It skips every workspace that already has a category, so it is safe to run again
 ## Known limitations
 
 - Customers cannot log in or create tickets themselves until Phase 8. There are no attachments until Phase 8. Replies and notes are described in [conversations.md](conversations.md).
-- Resolved tickets do not close by themselves, deleted tickets are not erased, and there are no SLA times until Phase 7.
 - Search finds whole words, not parts of words: `invoice` does not find `invoices`. A list with a search and many matches is sorted in memory.
 - Anonymising does not look for personal data inside a subject, a description or the reason of a block.
 - If a ticket is created for a team at the very moment that the team is archived, it can stay in the archived team. Owners and admins still see it and can move it.

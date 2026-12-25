@@ -33,7 +33,10 @@ export function DashboardPage() {
       {total === 0 && <FirstSteps />}
       {counts && total !== 0 && (
         <>
-          <section aria-label="Tickets that need work" className="mb-3 grid gap-3 sm:grid-cols-3">
+          <section
+            aria-label="Tickets that need work"
+            className="mb-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+          >
             <Tile
               label="Assigned to you"
               value={counts.mine}
@@ -45,6 +48,12 @@ export function DashboardPage() {
               value={counts.unassigned}
               search="?view=unassigned"
               note="Waiting for someone to take them"
+            />
+            <Tile
+              label="Overdue"
+              value={counts.overdue}
+              search="?view=overdue"
+              note="A deadline was missed"
             />
             <Tile
               label="Active"

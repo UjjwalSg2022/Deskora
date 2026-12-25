@@ -41,7 +41,7 @@ The brief contradicted itself or left a gap in these places. Each one has a prop
 | Tickets need customers in Phase 4, but customers log in only in Phase 8 | Customer records start in Phase 4, created by staff. Portal login comes in Phase 8 |
 | Customer messaging is in Phase 6, before customer login exists | Phase 6 builds and tests both sides at API and socket level. Customer screens come in Phase 8 |
 | Attachments are listed under conversations and under Phase 8 | Built in Phase 8 for both staff and customers |
-| Verification email is needed in Phase 2, but the email queue is in Phase 7 | Phase 2 sends directly through a mailer interface. Phase 7 moves it to the queue |
+| Verification email is needed in Phase 2, but the email queue is in Phase 7 | Phase 2 sent directly through a mailer interface. Phase 7 moved it to the queue |
 | Canned responses are an agent feature and also an advanced feature | First item in Phase 12 |
 | Ratings are a portal feature, while satisfaction surveys are advanced | A simple 1 to 5 rating is in Phase 8. Custom surveys are in Phase 12 |
 | The admin panel lists audit logs, but the role section gives them to the owner only | Owner only |

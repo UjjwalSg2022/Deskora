@@ -1,6 +1,6 @@
 # Frontend
 
-The React app in `client/`. It covers sign-up and login, workspaces, members, teams, categories, tags, customers, tickets with their conversation, and a first dashboard.
+The React app in `client/`. It covers sign-up and login, workspaces, members, teams, categories, tags, customers, tickets with their conversation and deadlines, SLA policies, business hours, notifications, and a first dashboard.
 
 ## Structure
 
@@ -91,8 +91,9 @@ The browser tests also check the main pages with axe. That finds many accessibil
 
 ## Known limitations
 
-- Saved by the API but without a screen yet, because nothing uses them before Phases 7 and 8: business hours, closing resolved tickets automatically, the portal switch, categories hidden from the portal, and whether admins may manage SLAs.
+- Saved by the API but without a screen yet, because nothing uses them before Phase 8: the portal switch, and categories hidden from the portal.
 - Agents do not see who the admins are, so an agent can give a ticket to members of its team only.
+- Deadlines are counted with the clock of the person's device, and checked by the server. A device with a wrong clock shows a wrong "in 12 min".
 - The keyboard shortcuts cannot be turned off yet.
 - The first download is about 180 kB compressed. Phase 10 measures and reduces it.
 - English only, and no dark mode, as planned.

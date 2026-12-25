@@ -2,7 +2,13 @@
 import type { TenantScope } from '../../tenancy/tenant-context';
 import * as repository from './taxonomy.repository';
 
-export { findCategories, findCategory, findTags, replaceDefaultTeam } from './taxonomy.repository';
+export {
+  clearPolicy,
+  findCategories,
+  findCategory,
+  findTags,
+  replaceDefaultTeam,
+} from './taxonomy.repository';
 
 const STARTER_CATEGORIES = [
   'General question',

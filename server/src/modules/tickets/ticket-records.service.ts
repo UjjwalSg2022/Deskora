@@ -9,7 +9,8 @@ import type { TenantContext, TenantScope } from '../../tenancy/tenant-context';
 import type { TicketDocument } from './ticket.model';
 import * as repository from './ticket.repository';
 
-const stateOf = (ticket: TicketDocument): TicketState => ({
+/** Who may see the ticket is decided from this. */
+export const stateOf = (ticket: TicketDocument): TicketState => ({
   teamId: ticket.assignedTeamId.toString(),
   agentId: ticket.assignedAgentId?.toString() ?? null,
   status: ticket.status,
@@ -32,6 +33,10 @@ export function publishChange(
     after: stateOf(after),
   });
 }
+
+/** For jobs, which act for nobody. Requests use ticket.service.ts, which checks the person. */
+export const findOne = async (tenant: TenantScope, id: string): Promise<TicketDocument | null> =>
+  (await repository.findByIds(tenant, [id]))[0] ?? null;
 
 export const hasVisibleTicket = repository.existsForCustomer;
 export const visibleCustomerIds = repository.distinctCustomerIds;

@@ -6,6 +6,8 @@ import {
   type ErrorCode,
   type Message,
   type Role,
+  type SlaClock,
+  type SlaPolicy,
   type TicketDetail,
   type WorkspaceSummary,
 } from '@deskora/shared';
@@ -79,6 +81,7 @@ export const ticket = (changes: Partial<TicketDetail> = {}): TicketDetail => {
     updatedAt: '2026-12-24T08:00:00.000Z',
     lastMessageAt: null,
     unreadCount: 0,
+    sla: null,
     deletedAt: null,
     resolvedAt: null,
     closedAt: null,
@@ -92,6 +95,36 @@ export const ticket = (changes: Partial<TicketDetail> = {}): TicketDetail => {
     allowedTransitions: allowedTransitions(base.status, base.assignee !== null),
   };
 };
+
+const MINUTE = 60_000;
+/** A promise that ends in the given number of minutes. A negative number is in the past. */
+export const clock = (dueIn: number, changes: Partial<SlaClock> = {}): SlaClock => ({
+  targetMinutes: 60,
+  state: 'running',
+  warnAt: new Date(Date.now() + (dueIn - 12) * MINUTE).toISOString(),
+  dueAt: new Date(Date.now() + dueIn * MINUTE).toISOString(),
+  metAt: null,
+  breachedAt: null,
+  remainingMinutes: null,
+  ...changes,
+});
+export const pausedClock = (changes: Partial<SlaClock> = {}): SlaClock =>
+  clock(0, { state: 'paused', warnAt: null, dueAt: null, remainingMinutes: 90, ...changes });
+
+export const policy = (changes: Partial<SlaPolicy> = {}): SlaPolicy => ({
+  id: idOf(61),
+  name: 'Standard',
+  isDefault: true,
+  hoursMode: 'business',
+  targets: {
+    low: { firstResponseMinutes: 480, resolutionMinutes: 2880 },
+    medium: { firstResponseMinutes: 240, resolutionMinutes: 1440 },
+    high: { firstResponseMinutes: 60, resolutionMinutes: 480 },
+    urgent: { firstResponseMinutes: 30, resolutionMinutes: 240 },
+  },
+  escalation: { notifyTeamLead: true, notifyAdmins: true, raisePriority: false },
+  ...changes,
+});
 
 let messageCounter = 0;
 export const message = (changes: Partial<Message> = {}): Message => {
@@ -119,6 +152,7 @@ export function signIn(current: CurrentUser = me()): void {
       ok({
         mine: 0,
         unassigned: 0,
+        overdue: 0,
         byStatus: { open: 0, in_progress: 0, pending: 0, resolved: 0, closed: 0 },
       }),
     ),
@@ -137,6 +171,9 @@ export function signIn(current: CurrentUser = me()): void {
     ),
     http.get(url('/tags'), () => ok([])),
     http.get(url('/categories'), () => ok([])),
+    http.get(url('/sla-policies'), () => ok([policy()])),
+    http.get(url('/notifications'), () => ok([], { nextCursor: null, hasMore: false })),
+    http.get(url('/notifications/unread-count'), () => ok({ count: 0 })),
     http.get(url('/workspaces/:id/members'), () => page([])),
     http.get(url('/tickets/:id/messages'), () => messagePage([])),
     http.post(url('/tickets/:id/read'), () => new HttpResponse(null, { status: 204 })),

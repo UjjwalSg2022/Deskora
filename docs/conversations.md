@@ -95,7 +95,7 @@ After the server closes a connection, the browser reads the person's rights agai
 
 1. Add the event to `DomainEvents` in `server/src/events/domain-events.ts`, and `publish()` it inside the transaction.
 2. Add its message to `StaffServerEvents` or `PortalServerEvents` in `shared/src/realtime.ts`. Send IDs unless the content is needed.
-3. Listen in `sockets/realtime.ts` and choose the rooms.
+3. Listen in `sockets/realtime.ts` and choose the rooms. If a job can publish it, add it to `RELAYED` in `events/relay.ts`.
 4. Test in `tests/realtime.test.ts` who receives it, and who does not.
 
 ## Known limitations
@@ -105,4 +105,4 @@ After the server closes a connection, the browser reads the person's rights agai
 - Customers cannot log in before Phase 8. No route gives out a customer token.
 - Blocking a customer ends their connection and refuses their requests, but their session row stays until it expires. Phase 8 ends it with the login.
 - An operator who suspends a workspace directly in the database does not close live connections. They end with their token, after 15 minutes at most.
-- Messages cannot be edited or deleted, as planned. Attachments come in Phase 8, and emails about new messages in Phase 7.
+- Messages cannot be edited or deleted, as planned. Attachments, and emails to customers, come in Phase 8.

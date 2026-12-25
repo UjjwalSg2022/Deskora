@@ -1,7 +1,7 @@
 import type { ApiCursorPage, ApiSuccess, Message, PostMessageInput } from '@deskora/shared';
 import type { AppDispatch, RootState } from '../../app/store';
 import { baseApi, unwrap } from '../../services/base-api';
-import { markAsRead } from '../tickets/ticket-api';
+import { markAsRead, replyArrived } from '../tickets/ticket-api';
 
 interface PostMessage {
   ticketId: string;
@@ -56,6 +56,9 @@ export const messageArrived =
   (message: Message) =>
   (dispatch: AppDispatch, getState: () => RootState): void => {
     const { ticketId } = message;
+    if (message.type === 'public' && message.author.kind === 'staff') {
+      dispatch(replyArrived(ticketId));
+    }
     dispatch(
       conversationApi.util.updateQueryData('listMessages', ticketId, ({ pages }) => {
         const newest = pages[0];

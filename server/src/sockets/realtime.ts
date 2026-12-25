@@ -23,6 +23,7 @@ import * as conversations from '../modules/conversations/conversation.service';
 import { toPortalMessage } from '../modules/conversations/message.view';
 import * as access from '../modules/organizations/workspace-access.service';
 import * as portalAccess from '../modules/portal/portal-access.service';
+import { canSee } from '../modules/tickets/ticket-access';
 import * as users from '../modules/users/user.service';
 import type { CustomerContext } from '../tenancy/customer-context';
 import type { TenantContext } from '../tenancy/tenant-context';
@@ -30,7 +31,7 @@ import { AppError } from '../utils/app-error';
 import { openChannel, type ChannelNamespace, type ChannelSocket, type Listen } from './channel';
 import { createLimiter } from './limiter';
 import { createPresenceStore, RENEW_EVERY_MS } from './presence';
-import { audienceOf, canSee, rooms } from './rooms';
+import { audienceOf, rooms } from './rooms';
 
 interface StaffIdentity {
   tenant: TenantContext;
@@ -327,6 +328,14 @@ export function createRealtime(dependencies: RealtimeDependencies): Realtime {
         portal.to(rooms.customer(organizationId, reader.id)).emit('ticket.read', { ticketId });
       }
     }),
+    listen('notification.created', ({ organizationId, membershipId, notification }) =>
+      staff
+        .to(rooms.member(organizationId, membershipId))
+        .emit('notification.created', notification),
+    ),
+    listen('notifications.read', ({ organizationId, membershipId }) =>
+      staff.to(rooms.member(organizationId, membershipId)).emit('notifications.read'),
+    ),
     // Closed connections open again by themselves, with the rights that the person has now.
     listen('members.access_changed', ({ organizationId, membershipIds }) => {
       // One by one: an empty list of rooms would mean everybody.

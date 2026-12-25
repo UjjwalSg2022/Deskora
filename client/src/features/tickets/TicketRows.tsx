@@ -3,7 +3,9 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Avatar } from '../../components/ui/Avatar';
 import { cellClass, headCellClass, rowClass, tableClass } from '../../components/ui/table-styles';
+import { useNow } from '../../hooks/use-now';
 import { formatAgo, formatDateTime } from '../../utils/format';
+import { Deadline } from '../sla/Deadline';
 import { TagChip } from '../taxonomy/TagChip';
 import { useWorkspace } from '../workspace/workspace-context';
 import { PriorityLabel, StatusBadge, UnreadBadge } from './badges';
@@ -35,6 +37,7 @@ export function TicketRows({
   compact,
 }: TicketRowsProps) {
   const { to } = useWorkspace();
+  const now = useNow();
   if (tickets.length === 0) return null;
   return (
     <table aria-busy={busy} className={tableClass}>
@@ -104,6 +107,7 @@ export function TicketRows({
                 )}
                 <p className="text-ink-muted mt-1 flex items-center gap-2 overflow-hidden">
                   <span className="truncate">{ticket.customer.name}</span>
+                  {!ticket.deletedAt && <Deadline ticket={ticket} now={now} />}
                   {ticket.tags.slice(0, 3).map((tag) => (
                     <span key={tag.id} className="hidden sm:inline-flex">
                       <TagChip tag={tag} />

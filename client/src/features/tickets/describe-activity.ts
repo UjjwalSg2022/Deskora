@@ -1,5 +1,6 @@
-import type { TicketActivity, TicketPriority, TicketStatus } from '@deskora/shared';
+import type { SlaTarget, TicketActivity, TicketPriority, TicketStatus } from '@deskora/shared';
 import { PRIORITY_LABELS, STATUS_LABELS } from '../../utils/labels';
+import { PROMISE_LABELS } from '../sla/ticket-clocks';
 
 /** Turns the IDs in the history into names. */
 export interface Names {
@@ -11,6 +12,8 @@ export interface Names {
 
 const status = (value: unknown) => STATUS_LABELS[value as TicketStatus] ?? 'another status';
 const priority = (value: unknown) => PRIORITY_LABELS[value as TicketPriority] ?? 'another priority';
+const promise = (value: unknown) =>
+  (PROMISE_LABELS[value as SlaTarget] ?? 'A promise').toLowerCase();
 const ids = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((item) => typeof item === 'string') : [];
 
@@ -67,5 +70,11 @@ export function describeActivity({ type, changes }: TicketActivity, names: Names
       return 'deleted the ticket';
     case 'restored':
       return 'restored the ticket';
+    case 'sla_warned':
+      return `warned that the ${promise(change('target')?.to)} is due soon`;
+    case 'sla_breached':
+      return `noted that the ${promise(change('target')?.to)} is overdue`;
+    case 'escalated':
+      return `raised the priority from ${priority(change('priority')?.from)} to ${priority(change('priority')?.to)}, because a deadline was missed`;
   }
 }

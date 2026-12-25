@@ -7,7 +7,7 @@ export interface Background {
   idle(): Promise<void>;
 }
 
-/** Work that is lost if the process dies. The queue replaces it for email in Phase 7. */
+/** Short work that is lost if the process dies. What must not be lost goes to a queue. */
 export function createBackground(logger: Logger): Background {
   const running = new Set<Promise<void>>();
   return {

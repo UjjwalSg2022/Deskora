@@ -82,6 +82,11 @@ export function scoped<T extends TenantOwned>(model: Model<T>, { organizationId 
       return result.deletedCount === 1;
     },
 
+    /** Returns how many were deleted. */
+    async deleteMany(filter: Filter<T>): Promise<number> {
+      return (await model.deleteMany(within(filter)).exec()).deletedCount;
+    },
+
     distinct: (field: string, filter: Filter<T>) =>
       model.distinct(field, within(filter)).exec() as Promise<unknown[]>,
 

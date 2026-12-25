@@ -99,6 +99,7 @@ The tenant.
 | `timezone` | String | Yes | IANA name |
 | `status` | `active`, `suspended`, `pending_deletion` | Yes | Default `active` |
 | `purgeAt` | Date | No | Set to 30 days after a delete request |
+| `purgeStartedAt` | Date | No | Set when erasing begins. From then on nobody can restore it |
 | `defaultTeamId` | ObjectId, `teams` | Yes | Set in the creation transaction |
 | `businessHours` | List of `{ weekday, start, end }` | Yes | Default Monday to Friday, 09:00 to 18:00; no overlaps. `weekday` is 1 for Monday to 7 for Sunday |
 | `settings.adminsCanManageSla` | Boolean | Yes | Default true |
@@ -161,7 +162,7 @@ A user’s role and teams in one organization.
 | `role` | `owner`, `admin`, `agent` | Yes |  |
 | `teamIds` | List of ObjectId, `teams` | Yes | Agents need at least one |
 | `status` | `active`, `suspended`, `removed` | Yes | Default `active` |
-| `notificationPreferences` | Map of type to `{ inApp, email }` | Yes | Defaults per type; added in Phase 7 |
+| `notificationPreferences` | Map of type to `{ inApp, email }` | Yes | Defaults per type |
 | `joinedAt`, `removedAt` | Date | Joined only |  |
 
 - **Indexes:** unique `{ organizationId, userId }`; `{ userId, status }`; `{ organizationId, teamIds, status }`; unique `{ organizationId }` where `role` is `owner`, which guarantees one owner.
@@ -241,6 +242,8 @@ A user’s role and teams in one organization.
 | `sla.policySnapshot` | Object | No | Targets, hours mode and escalation at creation |
 | `sla.firstResponse`, `sla.resolution` | SLA clock | No | See below |
 | `sla.nextCheckAt` | Date | No | Earliest unhandled warning or due time |
+| `sla.dueRank` | Number | No | Sorts by the next deadline, with tickets that have none at the end |
+| `sla.escalatedAt` | Date | No | When the priority was raised. It happens once |
 | `version` | Number | Yes | Raised on every change, to detect conflicts |
 | `deletedAt`, `deletedBy` | Date, ObjectId | No | Soft delete |
 
@@ -258,6 +261,7 @@ A user’s role and teams in one organization.
 | `{ organizationId, createdAt }` | Trends and default reports |
 | `{ organizationId, resolvedAt }` | Resolution reports |
 | Text `{ organizationId, subject, description }` | Search inside one tenant |
+| `{ organizationId, sla.dueRank }` | List by next deadline |
 | Partial `{ sla.nextCheckAt }` | SLA sweeper, across tenants |
 | Partial `{ autoCloseAt }` | Auto-close job, across tenants |
 | Partial `{ deletedAt }` | Purge job, across tenants |
@@ -401,12 +405,13 @@ Starter targets, in business hours:
 | `recipient` | Actor | Yes | `staff` or `customer` |
 | `type` | String | Yes | `ticket_created`, `ticket_assigned`, `customer_replied`, `agent_replied`, `status_changed`, `sla_warning`, `sla_breached` |
 | `ticketId` | ObjectId, `tickets` | Yes |  |
-| `data` | Object | Yes | Ticket number and subject for display |
+| `data` | Object | Yes | Ticket number and subject for display, and which target for the SLA types |
+| `inApp` | Boolean | Yes | False for someone who wants only the email. Then it is not listed |
 | `eventKey` | String | Yes | Prevents duplicates |
 | `readAt`, `emailedAt` | Date | No |  |
 | `expiresAt` | Date | Yes | 90 days |
 
-- **Indexes:** `{ organizationId, recipient.kind, recipient.id, createdAt }`; partial on `{ organizationId, recipient.kind, recipient.id }` where `readAt` is null; unique `{ organizationId, eventKey, recipient.kind, recipient.id }`; TTL on `{ expiresAt }`.
+- **Indexes:** `{ organizationId, recipient.kind, recipient.id, createdAt }`; partial on `{ organizationId, recipient.kind, recipient.id, ticketId }` where `readAt` is null; `{ organizationId, ticketId }`; unique `{ organizationId, eventKey, recipient.kind, recipient.id }`; TTL on `{ expiresAt }`.
 
 ### auditLogs
 

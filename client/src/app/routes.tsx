@@ -104,6 +104,13 @@ export const routes: RouteObject[] = [
                   page((await import('../features/customers/CustomerPage')).CustomerPage),
               },
               {
+                path: 'notifications',
+                lazy: async () =>
+                  page(
+                    (await import('../features/notifications/NotificationsPage')).NotificationsPage,
+                  ),
+              },
+              {
                 path: 'account',
                 lazy: async () =>
                   page((await import('../features/account/AccountPage')).AccountPage),
@@ -138,6 +145,10 @@ export const routes: RouteObject[] = [
                     path: 'taxonomy',
                     lazy: async () =>
                       page((await import('../features/taxonomy/TaxonomyPage')).TaxonomyPage),
+                  },
+                  {
+                    path: 'sla',
+                    lazy: async () => page((await import('../features/sla/SlaPage')).SlaPage),
                   },
                 ],
               },

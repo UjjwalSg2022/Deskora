@@ -19,6 +19,7 @@ import { Pill } from '../../components/ui/Pill';
 import { SkeletonRows } from '../../components/ui/Skeleton';
 import { useApiForm } from '../../hooks/use-api-form';
 import { useToast } from '../../hooks/use-toast';
+import { useListPoliciesQuery } from '../sla/sla-api';
 import { useActiveTeams } from '../teams/use-active-teams';
 import { TagDot } from './TagChip';
 import {
@@ -43,11 +44,15 @@ export function TaxonomyPage() {
 function Categories() {
   const { data, error, refetch } = useListCategoriesQuery();
   const teams = useActiveTeams();
+  const { data: policies } = useListPoliciesQuery();
   const [update] = useUpdateCategoryMutation();
   const [open, setOpen] = useState<Category | 'new' | null>(null);
   const toast = useToast();
   const teamName = (id: string | null) =>
     teams.find((team) => (id ? team.id === id : team.isDefault))?.name;
+
+  const policyName = (id: string | null) =>
+    policies?.find((policy) => (id ? policy.id === id : policy.isDefault))?.name;
 
   const setArchived = ({ id, name }: Category, archived: boolean) =>
     update({ id, archived })
@@ -58,7 +63,7 @@ function Categories() {
   return (
     <Section
       title="Categories"
-      description="What a ticket is about. Each category sends new tickets to a team."
+      description="What a ticket is about. Each category sends new tickets to a team and sets their deadlines."
       actions={
         <Button variant="secondary" size="sm" onClick={() => setOpen('new')}>
           <Plus aria-hidden className="size-4" />
@@ -83,7 +88,10 @@ function Categories() {
                 {category.name}
                 {category.archivedAt && <Pill>Archived</Pill>}
               </p>
-              <p className="text-ink-muted">Goes to {teamName(category.defaultTeamId)}</p>
+              <p className="text-ink-muted">
+                Goes to {teamName(category.defaultTeamId)}
+                {policies && `, with the SLA ${policyName(category.slaPolicyId)}`}
+              </p>
             </div>
             {!category.archivedAt && (
               <Button
@@ -122,19 +130,34 @@ function Categories() {
 const categoryFormSchema = z.strictObject({
   name: createCategorySchema.shape.name,
   defaultTeamId: z.string(),
+  slaPolicyId: z.string(),
 });
 
 function CategoryForm({ category, onDone }: { category?: Category; onDone: () => void }) {
   const teams = useActiveTeams();
+  const { data: policies } = useListPoliciesQuery();
   const [create] = useCreateCategoryMutation();
   const [update] = useUpdateCategoryMutation();
   const { register, errors, formProps } = useApiForm(categoryFormSchema, {
-    defaultValues: { name: category?.name ?? '', defaultTeamId: category?.defaultTeamId ?? '' },
-    onSubmit: async ({ name, defaultTeamId }) => {
+    defaultValues: {
+      name: category?.name ?? '',
+      defaultTeamId: category?.defaultTeamId ?? '',
+      slaPolicyId: category?.slaPolicyId ?? '',
+    },
+    onSubmit: async ({ name, defaultTeamId, slaPolicyId }) => {
       if (category) {
-        await update({ id: category.id, name, defaultTeamId: defaultTeamId || null }).unwrap();
+        await update({
+          id: category.id,
+          name,
+          defaultTeamId: defaultTeamId || null,
+          slaPolicyId: slaPolicyId || null,
+        }).unwrap();
       } else {
-        await create({ name, ...(defaultTeamId && { defaultTeamId }) }).unwrap();
+        await create({
+          name,
+          ...(defaultTeamId && { defaultTeamId }),
+          ...(slaPolicyId && { slaPolicyId }),
+        }).unwrap();
       }
       onDone();
     },
@@ -153,6 +176,20 @@ function CategoryForm({ category, onDone }: { category?: Category; onDone: () =>
             {name}
           </option>
         ))}
+      </SelectField>
+      <SelectField
+        label="SLA policy"
+        error={errors.slaPolicyId?.message}
+        {...register('slaPolicyId')}
+      >
+        <option value="">The default policy of the workspace</option>
+        {policies
+          ?.filter(({ isDefault, id }) => !isDefault || id === category?.slaPolicyId)
+          .map(({ id, name }) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
       </SelectField>
     </Form>
   );

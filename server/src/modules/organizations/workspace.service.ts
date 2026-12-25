@@ -15,6 +15,7 @@ import { AppError } from '../../utils/app-error';
 import { isDuplicateKey } from '../../utils/mongo-errors';
 import * as audit from '../audit-logs/audit-log.service';
 import * as memberships from '../memberships/membership.service';
+import * as sla from '../sla/sla-records.service';
 import * as taxonomy from '../taxonomy/taxonomy-records.service';
 import * as teams from '../teams/team-records.service';
 import * as users from '../users/user.service';
@@ -69,7 +70,7 @@ export async function isSlugAvailable(slug: string): Promise<boolean> {
   return !isReservedSlug(slug) && !(await repository.slugExists(slug));
 }
 
-/** The workspace, its default team, starter categories and owner are all saved together, or none are. */
+/** The workspace and everything it starts with are saved together, or nothing is. */
 export async function create(
   userId: string,
   { name, slug, timezone }: CreateWorkspaceInput,
@@ -100,6 +101,7 @@ export async function create(
       });
       await teams.createDefault(tenant, defaultTeamId);
       await taxonomy.createStarterCategories(tenant);
+      await sla.createDefaultPolicy(tenant);
       await memberships.create(tenant, {
         _id: membershipId,
         userId,

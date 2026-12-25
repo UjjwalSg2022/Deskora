@@ -52,4 +52,27 @@ export const changeStatus = (
   tenant: TenantScope,
   from: OrganizationStatus,
   to: { status: OrganizationStatus; purgeAt: Date | null },
-) => update(tenant, { status: from }, to);
+) => update(tenant, { status: from, purgeStartedAt: null }, to);
+
+/** Workspaces whose time to change their mind is over, also those that are half erased. */
+export const listToPurge = async (now: Date): Promise<string[]> =>
+  (
+    await OrganizationModel.find({
+      status: 'pending_deletion',
+      purgeAt: mongoose.trusted({ $lte: now }),
+    })
+      .select('_id')
+      .exec()
+  ).map((organization) => organization.id);
+
+/** Returns false if the owner restored it a moment ago. */
+export const startPurge = async (tenant: TenantScope, now: Date): Promise<boolean> =>
+  (await update(
+    tenant,
+    { status: 'pending_deletion', purgeAt: mongoose.trusted({ $lte: now }) },
+    { purgeStartedAt: now },
+  )) !== null;
+
+export async function erase({ organizationId }: TenantScope): Promise<void> {
+  await OrganizationModel.deleteOne({ _id: organizationId });
+}

@@ -3,6 +3,7 @@ import { API_PREFIX } from './api';
 import type { AuthorKind, Message, PortalMessage, PortalTicketStatus } from './conversations';
 import type { ErrorCode } from './error-codes';
 import { objectId } from './fields';
+import type { Notification } from './notifications';
 
 export const SOCKET_PATH = `${API_PREFIX}/socket`;
 /** Two separate channels. What is sent to one can never arrive in the other. */
@@ -44,6 +45,9 @@ export interface StaffServerEvents {
   'message.created': (message: Message) => void;
   /** This person read the ticket, perhaps in another tab. */
   'ticket.read': (event: { ticketId: string }) => void;
+  'notification.created': (notification: Notification) => void;
+  /** Some were read, perhaps in another tab. */
+  'notifications.read': () => void;
   'presence.changed': (event: {
     person: { kind: AuthorKind; id: string };
     /** For a customer: the ticket they have open. */

@@ -15,6 +15,8 @@ const organizationSchema = new Schema(
     timezone: { type: String, required: true },
     status: { type: String, enum: ORGANIZATION_STATUSES, default: 'active', required: true },
     purgeAt: { type: Date, default: null },
+    // Erasing has begun, so the workspace can no longer be restored or opened.
+    purgeStartedAt: { type: Date, default: null },
     defaultTeamId: { type: Schema.Types.ObjectId, required: true },
     businessHours: {
       type: [

@@ -1,7 +1,6 @@
 import {
   canTransition,
   MAX_TAGS,
-  UNRESOLVED_STATUSES,
   type ApiCursorPage,
   type ApiPage,
   type AssignTicketInput,
@@ -20,14 +19,11 @@ import {
   type UpdateTicketInput,
 } from '@deskora/shared';
 import { runInTransaction } from '../../config/database';
+import { publish } from '../../events/domain-events';
 import { staffActor, type Actor } from '../../tenancy/history-fields';
 import { toId } from '../../tenancy/scoped';
 import type { CustomerContext } from '../../tenancy/customer-context';
-import {
-  requirePermission,
-  type TenantContext,
-  type TenantScope,
-} from '../../tenancy/tenant-context';
+import { requirePermission, type TenantContext } from '../../tenancy/tenant-context';
 import { decodeCursor, toCursorPage } from '../../utils/cursor';
 import { AppError } from '../../utils/app-error';
 import { changesBetween, type Change } from '../../utils/changes';
@@ -41,6 +37,7 @@ import * as teams from '../teams/team-records.service';
 import * as records from './ticket-records.service';
 import type { TicketDocument } from './ticket.model';
 import * as repository from './ticket.repository';
+import * as writer from './ticket-writer';
 import { findStaffNames, toDetail, toSummaries } from './ticket.view';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -51,8 +48,6 @@ const minutesBetween = (from: Date, to: Date) =>
 
 /** The same answer for a ticket that does not exist and one outside the agent's teams. */
 const notFound = () => new AppError('NOT_FOUND', 'This ticket does not exist.');
-const versionConflict = () =>
-  new AppError('VERSION_CONFLICT', 'Someone else changed this ticket. Load it again.');
 const invalidField = (path: string, message: string) =>
   new AppError('VALIDATION_ERROR', 'Some fields need attention.', [{ path, message }]);
 
@@ -62,23 +57,12 @@ const targetOf = (ticket: TicketDocument) => ({
   label: `#${ticket.number}`,
 });
 
-const addActivityBy = (
-  scope: TenantScope,
-  actor: Actor,
-  ticket: TicketDocument,
-  type: TicketActivityType,
-  changes: Change[],
-) =>
-  repository.addActivities(scope, [
-    { ticketId: ticket._id, type, actor, ...(changes.length > 0 && { changes }) },
-  ]);
-
 const addActivity = (
   tenant: TenantContext,
   ticket: TicketDocument,
   type: TicketActivityType,
   changes: Change[] = [],
-) => addActivityBy(tenant, staffActor(tenant), ticket, type, changes);
+) => writer.addActivity(tenant, staffActor(tenant), ticket, type, changes);
 
 /** Bulk actions have no version: they apply to whatever the ticket is now. */
 type Versioned<T> = Omit<T, 'version'> & { version?: number };
@@ -91,19 +75,8 @@ async function open(
 ): Promise<TicketDocument> {
   const ticket = await repository.findVisible(tenant, id);
   if (!ticket) throw notFound();
-  if (version !== undefined && version !== ticket.version) throw versionConflict();
+  if (version !== undefined && version !== ticket.version) throw writer.versionConflict();
   return ticket;
-}
-
-async function save(
-  tenant: TenantScope,
-  ticket: TicketDocument,
-  changes: repository.TicketChanges,
-): Promise<TicketDocument> {
-  const saved = await repository.update(tenant, ticket, changes);
-  if (!saved) throw versionConflict();
-  records.publishChange(tenant, ticket, saved);
-  return saved;
 }
 
 const refuseClosed = (ticket: TicketDocument) => {
@@ -159,12 +132,13 @@ export async function list(
 }
 
 export async function count(tenant: TenantContext): Promise<TicketCounts> {
-  const [mine, unassigned, byStatus] = await Promise.all([
+  const [mine, unassigned, overdue, byStatus] = await Promise.all([
     repository.countUnresolved(tenant, tenant.membershipId),
     repository.countUnresolved(tenant, null),
+    repository.countOverdue(tenant),
     records.countByStatus(tenant),
   ]);
-  return { mine, unassigned, byStatus };
+  return { mine, unassigned, overdue, byStatus };
 }
 
 export async function get(tenant: TenantContext, id: string): Promise<TicketDetail> {
@@ -225,9 +199,12 @@ export async function create(
         priority,
         channel: 'staff',
         createdBy: staffActor(tenant),
+        sla: await writer.newSla(tenant, priority, category?.slaPolicyId?.toString()),
       });
       await addActivity(tenant, ticket, 'created');
       records.publishChange(tenant, null, ticket);
+      const type = input.assignedAgentId ? 'ticket_assigned' : 'ticket_created';
+      wantNotification(tenant, ticket, type);
       return ticket;
     });
 
@@ -239,6 +216,21 @@ export async function create(
     throw error;
   }
 }
+
+/** For something this person did. Who else hears about it, is decided in a job. */
+const wantNotification = (
+  { organizationId, membershipId }: TenantContext,
+  { id, version, assignedAgentId }: TicketDocument,
+  type: 'ticket_created' | 'ticket_assigned',
+) =>
+  publish('notification.wanted', {
+    organizationId,
+    type,
+    ticketId: id,
+    key: `${type}:${id}:${version}`,
+    actorId: membershipId,
+    ...(assignedAgentId && { assigneeId: assignedAgentId.toString() }),
+  });
 
 type EditInput = Versioned<UpdateTicketInput> & { addTagIds?: string[] };
 
@@ -278,7 +270,7 @@ async function edit(
       );
     }
 
-    const saved = await save(tenant, ticket, {
+    const saved = await writer.save(tenant, ticket, {
       ...wanted,
       ...(wanted.priority && { priorityRank: repository.rankOf(wanted.priority) }),
     });
@@ -328,12 +320,18 @@ async function assign(
     const changes = changesBetween(before, after);
     if (changes.length === 0) return ticket;
     const released = agentId === null && ticket.status === 'in_progress';
-    const saved = await save(tenant, ticket, { ...after, ...(released && { status: 'open' }) });
+    const saved = await writer.save(tenant, ticket, {
+      ...after,
+      ...(released && { status: 'open' }),
+    });
     const moved = teamId !== before.assignedTeamId;
     await addActivity(tenant, ticket, moved ? 'transferred' : 'assigned', [
       ...changes,
       ...(released ? [{ field: 'status', from: 'in_progress', to: 'open' }] : []),
     ]);
+    if (agentId && agentId !== before.assignedAgentId) {
+      wantNotification(tenant, saved, 'ticket_assigned');
+    }
     return saved;
   });
 }
@@ -384,7 +382,7 @@ async function reopen(
   ticket: TicketDocument,
 ): Promise<TicketDocument> {
   const { fields, changes } = await currentAssignment(tenant, ticket);
-  const saved = await save(tenant, ticket, {
+  const saved = await writer.save(tenant, ticket, {
     status: 'open',
     resolvedAt: null,
     'metrics.resolutionMinutes': null,
@@ -392,7 +390,7 @@ async function reopen(
     reopenCount: ticket.reopenCount + 1,
     ...fields,
   });
-  await addActivityBy(tenant, actor, ticket, 'reopened', [
+  await writer.addActivity(tenant, actor, ticket, 'reopened', [
     { field: 'status', from: ticket.status, to: 'open' },
     ...changes,
   ]);
@@ -420,7 +418,7 @@ async function changeStatus(
     }
 
     const fields = await fieldsFor(tenant, ticket, status);
-    const saved = await save(tenant, ticket, { status, ...fields });
+    const saved = await writer.save(tenant, ticket, { status, ...fields });
     await addActivity(tenant, ticket, 'status_changed', [
       { field: 'status', from: ticket.status, to: status },
     ]);
@@ -451,7 +449,7 @@ export async function receiveMessage(
   const now = new Date();
   const isFirstResponse =
     type === 'public' && actor.kind === 'staff' && ticket.firstRespondedAt === null;
-  const touched = await repository.touch(scope, ticket.id, {
+  const touched = await writer.touch(scope, ticket, {
     // Also for a note, so that nobody can close the ticket at the same moment.
     updatedAt: now,
     ...(type === 'public' && { lastMessageAt: now, lastMessageBy: actor.kind }),
@@ -465,9 +463,9 @@ export async function receiveMessage(
   if (actor.kind === 'customer' && ticket.status === 'resolved') {
     await reopen(scope, actor, touched);
   } else if (actor.kind === 'customer' && ticket.status === 'pending') {
-    await save(scope, touched, { status: 'open' });
+    await writer.save(scope, touched, { status: 'open' });
     const changes = [{ field: 'status', from: 'pending', to: 'open' }];
-    await addActivityBy(scope, actor, ticket, 'status_changed', changes);
+    await writer.addActivity(scope, actor, ticket, 'status_changed', changes);
   } else {
     records.publishChange(scope, ticket, touched);
   }
@@ -477,7 +475,10 @@ export async function receiveMessage(
 async function softDelete(tenant: TenantContext, id: string): Promise<void> {
   await runInTransaction(async () => {
     const ticket = await open(tenant, id, undefined);
-    await save(tenant, ticket, { deletedAt: new Date(), deletedBy: toId(tenant.membershipId) });
+    await writer.save(tenant, ticket, {
+      deletedAt: new Date(),
+      deletedBy: toId(tenant.membershipId),
+    });
     await addActivity(tenant, ticket, 'deleted');
     await audit.record(tenant, { action: 'ticket.deleted', target: targetOf(ticket) });
   });
@@ -503,12 +504,11 @@ export async function restoreTicket(tenant: TenantContext, id: string): Promise<
     if (!ticket) throw notFound();
     if (!ticket.deletedAt) throw new AppError('NOT_DELETED', 'This ticket is not deleted.');
 
-    const isUnresolved = (UNRESOLVED_STATUSES as readonly string[]).includes(ticket.status);
-    const { fields, changes } = isUnresolved
+    const { fields, changes } = writer.isUnresolved(ticket.status)
       ? await currentAssignment(tenant, ticket)
       : { fields: null, changes: [] };
     const released = ticket.status === 'in_progress' && fields?.assignedAgentId === null;
-    const saved = await save(tenant, ticket, {
+    const saved = await writer.save(tenant, ticket, {
       deletedAt: null,
       deletedBy: null,
       ...fields,

@@ -24,7 +24,7 @@ export function applyNews(socket: StaffSocket, store: AppStore) {
     () => dispatch(baseApi.util.invalidateTags(['Member'])),
     LIST_REFRESH_MS,
   );
-  const reload = ({ ticketId, number }: TicketEvent) =>
+  const reload = ({ ticketId, number }: Pick<TicketEvent, 'ticketId' | 'number'>) =>
     dispatch(
       baseApi.util.invalidateTags([
         { type: 'Ticket', id: number },
@@ -49,6 +49,17 @@ export function applyNews(socket: StaffSocket, store: AppStore) {
   });
   socket.on('message.created', (message) => void dispatch(messageArrived(message)));
   socket.on('ticket.read', ({ ticketId }) => void dispatch(markAsRead(ticketId)));
+  socket.on('notification.created', ({ type, ticket }) => {
+    dispatch(baseApi.util.invalidateTags(['Notification']));
+    if (type !== 'sla_warning' && type !== 'sla_breached') return;
+    // Only the clock moved. That is no new version, so nothing else announces it.
+    lists.call();
+    reload({ ticketId: ticket.id, number: ticket.number });
+  });
+  socket.on(
+    'notifications.read',
+    () => void dispatch(baseApi.util.invalidateTags(['Notification'])),
+  );
   socket.on('presence.changed', ({ person, presence }) => {
     if (person.kind !== 'staff') return;
     let isKnown = false;

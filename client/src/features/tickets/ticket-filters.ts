@@ -15,6 +15,7 @@ export const VIEWS = {
   active: { label: 'Active', params: { status: ACTIVE } },
   mine: { label: 'Assigned to me', params: { status: ACTIVE, assignedAgentId: 'me' } },
   unassigned: { label: 'Unassigned', params: { status: ACTIVE, assignedAgentId: 'unassigned' } },
+  overdue: { label: 'Overdue', params: { sla: 'breached' } },
   all: { label: 'All', params: {} },
   deleted: { label: 'Deleted', params: { deleted: 'true' } },
 } satisfies Record<string, { label: string; params: TicketListParams }>;
@@ -25,6 +26,7 @@ export const SORTS = {
   '-createdAt': 'Newest first',
   createdAt: 'Oldest first',
   '-priorityRank': 'Highest priority',
+  dueAt: 'Next deadline first',
 };
 
 export interface TicketFilters {

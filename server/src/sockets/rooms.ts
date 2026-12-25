@@ -1,5 +1,4 @@
 import type { TicketState } from '../events/domain-events';
-import type { TenantContext } from '../tenancy/tenant-context';
 
 /**
  * The names of all rooms. Every one that holds tenant data starts with its organization.
@@ -33,10 +32,3 @@ export const audienceOf = (org: string, state: TicketState | null): string[] =>
         rooms.team(org, state.teamId),
         ...(state.agentId ? [rooms.member(org, state.agentId)] : []),
       ];
-
-/** The same rule for one person. */
-export const canSee = (
-  { role, membershipId, teamIds }: Pick<TenantContext, 'role' | 'membershipId' | 'teamIds'>,
-  { deleted, agentId, teamId }: TicketState,
-): boolean =>
-  !deleted && (role !== 'agent' || agentId === membershipId || teamIds.includes(teamId));

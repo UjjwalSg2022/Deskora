@@ -1,3 +1,4 @@
+import { permissionsOf } from '@deskora/shared';
 import { screen, waitFor, within } from '@testing-library/react';
 import { http } from 'msw';
 import { describe, expect, it } from 'vitest';
@@ -47,7 +48,13 @@ describe('navigation', () => {
     signIn(me('owner'));
     apiServer.use(http.get(url('/workspaces/:id/invitations'), () => ok([])));
     openApp('/app/acme/settings/members');
-    expect(await tabs()).toEqual(['General', 'Members', 'Teams', 'Categories and tags']);
+    expect(await tabs()).toEqual([
+      'General',
+      'Members',
+      'Teams',
+      'Categories and tags',
+      'SLA and hours',
+    ]);
   });
 
   it('hides the general settings from an admin', async () => {
@@ -55,6 +62,13 @@ describe('navigation', () => {
     apiServer.use(http.get(url('/workspaces/:id/invitations'), () => ok([])));
     openApp('/app/acme/settings/members');
     expect(await tabs()).toEqual(['Members', 'Teams', 'Categories and tags']);
+  });
+
+  it('shows an admin the SLA only when the owner allows it', async () => {
+    const permissions = permissionsOf({ role: 'admin', adminsCanManageSla: true });
+    signIn(me('admin', { permissions }));
+    openApp('/app/acme/settings/teams');
+    expect(await tabs()).toContain('SLA and hours');
   });
 
   it('shows an agent no settings, and refuses the address too', async () => {

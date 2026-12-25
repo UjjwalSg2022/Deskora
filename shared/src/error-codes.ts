@@ -33,6 +33,8 @@ export const ERROR_STATUS = {
   LEAD_NOT_IN_TEAM: 409,
   AGENT_NEEDS_TEAM: 409,
   DEFAULT_TEAM: 409,
+  // SLA policies
+  DEFAULT_POLICY: 409,
   // Customers and tickets
   EMAIL_TAKEN: 409,
   CUSTOMER_BLOCKED: 409,

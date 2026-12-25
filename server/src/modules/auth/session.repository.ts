@@ -109,3 +109,8 @@ export async function findLastOrganization(userId: string): Promise<string | und
     .exec();
   return session?.lastOrganizationId?.toString();
 }
+
+/** For a workspace that is erased. */
+export async function deleteForOrganization(organizationId: string): Promise<void> {
+  await SessionModel.deleteMany({ principalType: 'customer', organizationId });
+}

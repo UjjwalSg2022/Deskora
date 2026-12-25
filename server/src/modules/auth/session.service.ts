@@ -181,3 +181,5 @@ export async function endOthers(
   await repository.revokeAll(userId, reason, currentId);
   publish('sessions.ended', { userId, exceptSessionId: currentId });
 }
+
+export { deleteForOrganization } from './session.repository';

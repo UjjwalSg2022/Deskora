@@ -46,6 +46,11 @@ const envSchema = z
     SMTP_USER: z.string().optional(),
     SMTP_PASS: z.string().optional(),
     MAIL_FROM: z.string().min(3),
+    // z.coerce would read the text "false" as true.
+    RUN_WORKER_IN_API: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((value) => value === 'true'),
   })
   .refine((env) => Boolean(env.SMTP_USER) === Boolean(env.SMTP_PASS), {
     path: ['SMTP_PASS'],

@@ -14,6 +14,7 @@ import { customerActor, staffActor, type Actor } from '../../tenancy/history-fie
 import { requirePermission, type TenantContext } from '../../tenancy/tenant-context';
 import { decodeCursor, toCursorPage } from '../../utils/cursor';
 import { isDuplicateKey } from '../../utils/mongo-errors';
+import * as notifications from '../notifications/notification.service';
 import * as tickets from '../tickets/ticket.service';
 import * as repository from './message.repository';
 import { toMessages, toPortalMessage } from './message.view';
@@ -78,6 +79,14 @@ async function post(
         customerId: ticket.customerId.toString(),
         message: message!,
       });
+      if (actor.kind === 'customer') {
+        publish('notification.wanted', {
+          organizationId: scope.organizationId,
+          type: 'customer_replied',
+          ticketId,
+          key: `message:${saved.id}`,
+        });
+      }
       return { message: message!, created: true };
     });
   } catch (error) {
@@ -111,6 +120,7 @@ async function markRead(
   ticketId: string,
 ): Promise<void> {
   await loadTicket(ticketId);
+  if (actor.kind === 'staff') await notifications.markTicketRead(scope, String(actor.id), ticketId);
   const [newest] = await repository.list(scope, actor, ticketId, { limit: 1 });
   if (!newest) return;
   await repository.markRead(scope, actor, ticketId, newest.createdAt);

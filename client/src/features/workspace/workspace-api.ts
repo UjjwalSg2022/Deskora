@@ -2,6 +2,7 @@ import type {
   ApiSuccess,
   CreateWorkspaceInput,
   DeleteWorkspaceInput,
+  SetBusinessHoursInput,
   TransferOwnershipInput,
   UpdateWorkspaceInput,
   Workspace,
@@ -35,6 +36,14 @@ const workspaceApi = baseApi.injectEndpoints({
       transformResponse: (response: ApiSuccess<Workspace>) => unwrap(response),
       invalidatesTags: ['Workspace', 'Me'],
     }),
+    setBusinessHours: build.mutation<unknown, ForWorkspace<SetBusinessHoursInput>>({
+      query: ({ workspaceId, ...body }) => ({
+        url: `/workspaces/${workspaceId}/business-hours`,
+        method: 'PUT',
+        body,
+      }),
+      invalidatesTags: ['Workspace'],
+    }),
     transferOwnership: build.mutation<unknown, ForWorkspace<TransferOwnershipInput>>({
       query: ({ workspaceId, ...body }) => ({
         url: `/workspaces/${workspaceId}/transfer-ownership`,
@@ -67,6 +76,7 @@ export const {
   useCreateWorkspaceMutation,
   useCheckSlugQuery,
   useUpdateWorkspaceMutation,
+  useSetBusinessHoursMutation,
   useTransferOwnershipMutation,
   useDeleteWorkspaceMutation,
   useRestoreWorkspaceMutation,

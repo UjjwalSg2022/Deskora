@@ -27,6 +27,8 @@ export const listCategoriesSchema = z.strictObject({
 export const createCategorySchema = z.strictObject({
   name: categoryName,
   defaultTeamId: objectId.optional(),
+  /** Without one, tickets get the default policy. */
+  slaPolicyId: objectId.optional(),
   visibleInPortal: z.boolean().optional(),
 });
 export const updateCategorySchema = z
@@ -34,6 +36,7 @@ export const updateCategorySchema = z
     name: categoryName.optional(),
     /** Null sends new tickets to the default team of the workspace. */
     defaultTeamId: objectId.nullable().optional(),
+    slaPolicyId: objectId.nullable().optional(),
     visibleInPortal: z.boolean().optional(),
     archived: z.boolean().optional(),
   })
@@ -59,6 +62,7 @@ export interface CategoryRef {
 
 export interface Category extends CategoryRef {
   defaultTeamId: string | null;
+  slaPolicyId: string | null;
   visibleInPortal: boolean;
   archivedAt: string | null;
 }

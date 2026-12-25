@@ -12,6 +12,7 @@ import { AppError } from '../../utils/app-error';
 import { changesBetween } from '../../utils/changes';
 import { isDuplicateKey } from '../../utils/mongo-errors';
 import * as audit from '../audit-logs/audit-log.service';
+import * as sla from '../sla/sla-records.service';
 import * as teams from '../teams/team-records.service';
 import * as tickets from '../tickets/ticket-records.service';
 import type { CategoryDocument } from './category.model';
@@ -22,6 +23,7 @@ export const toCategory = (category: CategoryDocument): Category => ({
   id: category.id,
   name: category.name,
   defaultTeamId: category.defaultTeamId?.toString() ?? null,
+  slaPolicyId: category.slaPolicyId?.toString() ?? null,
   visibleInPortal: category.visibleInPortal,
   archivedAt: category.archivedAt?.toISOString() ?? null,
 });
@@ -52,6 +54,7 @@ export const createCategory = (
   save(async () => {
     if (input.defaultTeamId)
       await teams.requireTeams(tenant, [input.defaultTeamId], 'defaultTeamId');
+    if (input.slaPolicyId) await sla.requirePolicy(tenant, input.slaPolicyId, 'slaPolicyId');
     const category = await repository.createCategory(tenant, input);
     await audit.record(tenant, {
       action: 'category.created',
@@ -71,6 +74,7 @@ export const updateCategory = (
     if (changes.defaultTeamId) {
       await teams.requireTeams(tenant, [changes.defaultTeamId], 'defaultTeamId');
     }
+    if (changes.slaPolicyId) await sla.requirePolicy(tenant, changes.slaPolicyId, 'slaPolicyId');
     const isArchived = before.archivedAt !== null;
     const after = await repository.updateCategory(tenant, id, {
       ...changes,

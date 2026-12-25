@@ -92,7 +92,7 @@ Rules that go with the table:
 **US-01. As a new owner, I want to create a workspace, so that my team has a private place to work.** (FR-01, FR-02)
 
 - Given a verified user, when they submit a free slug, then the workspace, owner membership, default team, categories and SLA policy are all created, or none are.
-  Phases 3 and 4 create all but the SLA policy, which follows in Phase 7, also for existing workspaces.
+  Workspaces from before Phase 7 get their SLA policy with `pnpm migrate:sla`.
 - Given a taken or reserved slug, then the form shows which field failed and nothing is created.
 - Given an unverified user, then login is refused with a way to resend the email.
 

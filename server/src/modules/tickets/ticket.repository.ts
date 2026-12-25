@@ -10,9 +10,11 @@ import mongoose, { type Types } from 'mongoose';
 import type { Actor } from '../../tenancy/history-fields';
 import { anyId, anyOf, scoped, toId } from '../../tenancy/scoped';
 import type { TenantContext, TenantScope } from '../../tenancy/tenant-context';
+import { systemScope, type SystemScope } from '../../tenancy/tenant-guard';
 import type { Change } from '../../utils/changes';
 import { olderThan, type Position } from '../../utils/cursor';
 import { isDuplicateKey } from '../../utils/mongo-errors';
+import type { StoredSla } from '../sla/sla-clock';
 import { CounterModel } from './counter.model';
 import { TicketActivityModel, type TicketActivityDocument } from './ticket-activity.model';
 import { TicketModel, type TicketDocument, type TicketFields } from './ticket.model';
@@ -64,7 +66,7 @@ export type NewTicket = Pick<
   | 'tagIds'
   | 'priority'
   | 'channel'
-> & { createdBy: Actor };
+> & { createdBy: Actor; sla: (StoredSla & { policyId: Types.ObjectId }) | null };
 
 export const create = (tenant: TenantScope, fields: NewTicket) =>
   tickets(tenant).create({
@@ -89,7 +91,13 @@ export const findOwn = (tenant: TenantScope, id: string, customerId: string) =>
     .exec() as Promise<TicketDocument | null>;
 
 export type TicketChanges = Partial<
-  Record<keyof TicketFields | 'metrics.resolutionMinutes' | 'metrics.firstResponseMinutes', unknown>
+  Record<
+    | keyof TicketFields
+    | 'metrics.resolutionMinutes'
+    | 'metrics.firstResponseMinutes'
+    | `sla.${string}`,
+    unknown
+  >
 >;
 
 /**
@@ -110,6 +118,32 @@ export const update = (
     { $set: changes, $inc: { version: 1 } },
   ) as Promise<TicketDocument | null>;
 
+const CLOCKS = ['sla.firstResponse', 'sla.resolution'];
+
+/** Promises that are broken and still open, also when no job has noted it yet. */
+const overdue = () => ({
+  ...unresolved(),
+  $or: CLOCKS.map((clock) => ({
+    [`${clock}.metAt`]: null,
+    $or: [
+      { [`${clock}.breachedAt`]: mongoose.trusted({ $type: 'date' }) },
+      { [`${clock}.dueAt`]: mongoose.trusted({ $lte: new Date() }) },
+    ],
+  })),
+});
+
+/** At least one clock has used most of its time, and none is broken. */
+const dueSoon = () => {
+  const now = new Date();
+  return {
+    $or: CLOCKS.map((clock) => ({
+      [`${clock}.warnAt`]: mongoose.trusted({ $lte: now }),
+      [`${clock}.dueAt`]: mongoose.trusted({ $gt: now }),
+      [`${clock}.breachedAt`]: null,
+    })),
+  };
+};
+
 function searchFilter(q: string) {
   const number = /^#(\d{1,9})$/.exec(q)?.[1];
   return number ? { number: Number(number) } : { $text: mongoose.trusted({ $search: q }) };
@@ -120,6 +154,8 @@ function listFilter(tenant: TenantContext, query: ListTicketsQuery) {
   const byId = (field: string, id: string | undefined) => (id ? { [field]: toId(id) } : {});
   return {
     ...visibleTo(tenant),
+    // In a list of their own, because other parts also use $or and status.
+    ...(query.sla && { $and: [query.sla === 'breached' ? overdue() : dueSoon()] }),
     deletedAt: query.deleted ? mongoose.trusted({ $ne: null }) : null,
     ...(query.q && searchFilter(query.q)),
     ...(query.status && { status: anyOf(query.status) }),
@@ -147,11 +183,15 @@ export async function listPage(
 ): Promise<{ tickets: TicketDocument[]; total: number }> {
   const { sort, page, limit } = query;
   const direction = sort.startsWith('-') ? -1 : 1;
+  const order: Record<string, 1 | -1> =
+    sort === 'dueAt'
+      ? { 'sla.dueRank': -1, _id: 1 }
+      : { [sort.replace('-', '')]: direction, _id: direction };
   const [found, total] = await Promise.all([
     tickets(tenant)
       .find(listFilter(tenant, query))
       .select('-description')
-      .sort({ [sort.replace('-', '')]: direction, _id: direction })
+      .sort(order)
       .skip((page - 1) * limit)
       .limit(limit)
       .exec() as unknown as Promise<TicketDocument[]>,
@@ -183,6 +223,9 @@ export const countUnresolved = (tenant: TenantContext, assignedAgentId: string |
     assignedAgentId: assignedAgentId && toId(assignedAgentId),
   });
 
+export const countOverdue = (tenant: TenantContext) =>
+  tickets(tenant).count({ ...visibleTo(tenant), deletedAt: null, $and: [overdue()] });
+
 export const distinctCustomerIds = async (tenant: TenantContext): Promise<string[]> =>
   (await tickets(tenant).distinct('customerId', { ...visibleTo(tenant), deletedAt: null })).map(
     String,
@@ -200,6 +243,10 @@ export const findByIds = (tenant: TenantScope, ids: string[]) =>
     .find({ _id: anyId(ids) })
     .select('-description')
     .exec() as unknown as Promise<TicketDocument[]>;
+
+/** Neither the version nor the time of the last change moves. */
+export const setQuietly = (tenant: TenantScope, id: string, changes: TicketChanges) =>
+  tickets(tenant).updateMany({ _id: toId(id) }, { $set: changes }, { timestamps: false });
 
 /** Not a change by a person, so neither the version nor the time of the last change moves. */
 export const pullTag = (tenant: TenantScope, tagId: string) =>
@@ -263,3 +310,50 @@ export const listActivities = (
     .sort({ createdAt: -1, _id: -1 })
     .limit(limit)
     .exec() as Promise<TicketActivityDocument[]>;
+
+/**
+ * Tickets of all organizations that a job must look at. Only their IDs: everything else is
+ * read again within the organization.
+ */
+async function listDue(
+  scope: SystemScope,
+  filter: object,
+  { limit, except }: { limit: number; except: string[] },
+): Promise<{ organizationId: string; ticketId: string }[]> {
+  const found = await TicketModel.find({
+    ...filter,
+    ...(except.length > 0 && { _id: mongoose.trusted({ $nin: except.map(toId) }) }),
+  })
+    .setOptions(systemScope(scope))
+    .select('organizationId')
+    .limit(limit)
+    .exec();
+  return found.map(({ id, organizationId }) => ({
+    organizationId: organizationId.toString(),
+    ticketId: id,
+  }));
+}
+type DuePage = Parameters<typeof listDue>[2];
+
+export const listSlaDue = (now: Date, page: DuePage) =>
+  listDue('sla-sweeper', { 'sla.nextCheckAt': mongoose.trusted({ $lte: now }) }, page);
+
+export const listToClose = (now: Date, page: DuePage) =>
+  listDue(
+    'ticket-autoclose',
+    { status: 'resolved', deletedAt: null, autoCloseAt: mongoose.trusted({ $lte: now }) },
+    page,
+  );
+
+export const listDeletedBefore = (before: Date, page: DuePage) =>
+  listDue('retention-purge', { deletedAt: mongoose.trusted({ $lte: before }) }, page);
+
+/** Removes the ticket and its history. Returns false if it is no longer deleted. */
+export async function erase(tenant: TenantScope, id: string, before: Date): Promise<boolean> {
+  const erased = await tickets(tenant).deleteOne({
+    _id: toId(id),
+    deletedAt: mongoose.trusted({ $lte: before }),
+  });
+  if (erased) await activities(tenant).deleteMany({ ticketId: toId(id) });
+  return erased;
+}
