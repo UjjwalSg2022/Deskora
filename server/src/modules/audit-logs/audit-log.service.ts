@@ -34,6 +34,10 @@ export type AuditAction =
   | 'tag.created'
   | 'tag.updated'
   | 'tag.deleted'
+  | 'sla_policy.created'
+  | 'sla_policy.updated'
+  | 'sla_policy.made_default'
+  | 'sla_policy.deleted'
   | 'customer.blocked'
   | 'customer.unblocked'
   | 'customer.anonymised'
@@ -44,7 +48,15 @@ export interface AuditEvent {
   action: AuditAction;
   target: {
     type:
-      'workspace' | 'invitation' | 'member' | 'team' | 'category' | 'tag' | 'customer' | 'ticket';
+      | 'workspace'
+      | 'invitation'
+      | 'member'
+      | 'team'
+      | 'category'
+      | 'tag'
+      | 'sla_policy'
+      | 'customer'
+      | 'ticket';
     id: string;
     label: string;
   };

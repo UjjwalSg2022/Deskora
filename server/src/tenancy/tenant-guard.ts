@@ -5,7 +5,13 @@ import mongoose, { Schema, Types, type Aggregate, type Query } from 'mongoose';
  * in docs/blueprint/04-architecture.md says who uses each one. Add a name here only
  * together with a row there.
  */
-const SYSTEM_SCOPES = ['own-memberships', 'invitation-token'] as const;
+const SYSTEM_SCOPES = [
+  'own-memberships',
+  'invitation-token',
+  'sla-sweeper',
+  'ticket-autoclose',
+  'retention-purge',
+] as const;
 export type SystemScope = (typeof SYSTEM_SCOPES)[number];
 
 /** Pass to query.setOptions(). */
@@ -101,6 +107,6 @@ export function tenantGuard(schema: Schema): void {
 export const isGuarded = (schema: Schema) =>
   (schema.get('tenantGuard' as never) as unknown) === true;
 
-/** Every tenant-owned model. The purge of a deleted organization will read this (Phase 7). */
+/** Every tenant-owned model. The purge of a deleted workspace reads this. */
 export const tenantModels = () =>
   Object.values(mongoose.models).filter((model) => isGuarded(model.schema));

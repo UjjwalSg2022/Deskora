@@ -1,4 +1,10 @@
-import type { Message, TicketStatus } from '@deskora/shared';
+import type {
+  Message,
+  Notification,
+  NotificationType,
+  SlaTarget,
+  TicketStatus,
+} from '@deskora/shared';
 import { EventEmitter } from 'node:events';
 import { afterCommit } from '../config/database';
 
@@ -24,9 +30,22 @@ export interface TicketChanged extends InOrganization {
   after: TicketState;
 }
 
+export interface WantedNotification extends InOrganization {
+  type: NotificationType;
+  ticketId: string;
+  /** The same for the same event, so nobody hears about it twice. */
+  key: string;
+  /** The member who did it does not need to hear about it. */
+  actorId?: string;
+  /** For an assignment: who it was given to. They may no longer have it. */
+  assigneeId?: string;
+  /** For the two SLA kinds: which promise. */
+  target?: SlaTarget;
+}
+
 /**
- * What happened, for parts that are not the business of the service where it happened.
- * Live updates listen now, and the notification jobs of Phase 7 will listen too.
+ * What happened, for parts that are not the business of the service where it happened. Live
+ * updates and notifications listen.
  */
 export interface DomainEvents {
   'ticket.changed': TicketChanged;
@@ -35,6 +54,10 @@ export interface DomainEvents {
     ticketId: string;
     reader: { kind: 'staff' | 'customer'; id: string };
   };
+  /** Someone may have to hear about this. Who, is decided later in a job. */
+  'notification.wanted': WantedNotification;
+  'notification.created': InOrganization & { membershipId: string; notification: Notification };
+  'notifications.read': InOrganization & { membershipId: string };
   /** The role, the teams or the status of these members changed. */
   'members.access_changed': InOrganization & { membershipIds: string[] };
   /** The customer was blocked or erased. */

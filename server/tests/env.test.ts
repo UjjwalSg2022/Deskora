@@ -56,6 +56,12 @@ describe('parseEnv', () => {
     );
   });
 
+  it('reads the text "false" as false', () => {
+    expect(parseEnv(valid).RUN_WORKER_IN_API).toBe(true);
+    expect(parseEnv({ ...valid, RUN_WORKER_IN_API: 'false' }).RUN_WORKER_IN_API).toBe(false);
+    expect(() => parseEnv({ ...valid, RUN_WORKER_IN_API: 'no' })).toThrow(/RUN_WORKER_IN_API/);
+  });
+
   it('needs the SMTP user and password together', () => {
     expect(() => parseEnv({ ...valid, SMTP_USER: 'deskora' })).toThrow(/SMTP_PASS/);
   });

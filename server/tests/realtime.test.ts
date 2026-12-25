@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runInTransaction } from '../src/config/database';
 import { publish } from '../src/events/domain-events';
 import { createPortalTokens } from '../src/modules/auth/access-token';
+import { deliver } from '../src/modules/notifications/notification-delivery.service';
 import { createRealtime, type Realtime } from '../src/sockets/realtime';
 import {
   dataOf,
@@ -463,6 +464,36 @@ describe('ticket news', () => {
     await settle(staff);
     expect(staff.of('ticket.removed')).toHaveLength(1);
     expect((await portal.open(ticket.id)).code).toBe('NOT_FOUND');
+  });
+
+  it('sends a notification to the tabs of its recipient only', async () => {
+    const { world, owner, agent, outsider, ticket, customer } = await setUp();
+    const clients = await Promise.all([agent, agent, owner, outsider].map(connectStaff));
+    const portal = await connectCustomer(customer);
+    const [tab, secondTab, ...others] = clients as [Client, Client, Client, Client];
+    await h.change(owner, ticket.id, '/assign', { assignedAgentId: agent.id });
+    const event = {
+      organizationId: world.org,
+      ticketId: ticket.id,
+      type: 'ticket_assigned',
+      key: 'x',
+      assigneeId: agent.id,
+    } as const;
+    await deliver(event, () => Promise.resolve());
+    await Promise.all([...clients, portal].map(settle));
+    for (const client of [tab, secondTab]) {
+      expect(client.of('notification.created')).toMatchObject([
+        { type: 'ticket_assigned', ticket: { number: ticket.number }, readAt: null },
+      ]);
+    }
+    await t.as(agent).post('/notifications/read-all').expect(204);
+    await Promise.all([...clients, portal].map(settle));
+    expect(secondTab.events.map(({ name }) => name)).toContain('notifications.read');
+    for (const client of [...others, portal]) {
+      const names = client.events.map(({ name }) => name);
+      expect(names).not.toContain('notification.created');
+      expect(names).not.toContain('notifications.read');
+    }
   });
 
   it('ends the unread mark in the other tabs of the same person only', async () => {

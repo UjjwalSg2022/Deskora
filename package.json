@@ -10,8 +10,10 @@
   },
   "scripts": {
     "dev": "pnpm --parallel --filter @deskora/server --filter @deskora/client run dev",
+    "dev:worker": "pnpm --filter @deskora/server run dev:worker",
     "build": "pnpm --recursive run build",
     "start": "pnpm --filter @deskora/server run start",
+    "start:worker": "pnpm --filter @deskora/server run start:worker",
     "test": "pnpm --recursive run test",
     "e2e": "pnpm --filter @deskora/e2e run e2e",
     "e2e:install": "pnpm --filter @deskora/e2e run e2e:install",
@@ -25,7 +27,9 @@
     "demo:tickets": "pnpm --filter @deskora/server run demo:tickets",
     "demo:conversations": "pnpm --filter @deskora/server run demo:conversations",
     "demo:customer": "pnpm --filter @deskora/server run demo:customer",
+    "demo:sla": "pnpm --filter @deskora/server run demo:sla",
     "migrate:categories": "pnpm --filter @deskora/server run migrate:categories",
+    "migrate:sla": "pnpm --filter @deskora/server run migrate:sla",
     "services:up": "docker compose up --detach --wait",
     "services:down": "docker compose down"
   },

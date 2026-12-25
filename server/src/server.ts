@@ -1,24 +1,17 @@
 import { createServer } from 'node:http';
 import { createApp } from './app';
 import { connectDatabase, disconnectDatabase, pingDatabase } from './config/database';
-import { parseEnv, type Env } from './config/env';
 import { createLogger } from './config/logger';
 import { createMailer } from './config/mailer';
 import { connectRedis } from './config/redis';
+import { receiveFromWorker } from './events/relay';
+import { takeInNotifications } from './jobs/notification-intake';
+import { startWorkers } from './jobs/workers';
+import { exitOnFailure, loadEnvOrExit, onShutdown } from './process';
+import { createQueuedMailer } from './queues/queued-mailer';
+import { createQueues } from './queues/queues';
 import { createRealtime } from './sockets/realtime';
 import { createBackground } from './utils/background';
-
-const SHUTDOWN_TIMEOUT_MS = 10_000;
-
-function loadEnvOrExit(): Env {
-  try {
-    return parseEnv(process.env);
-  } catch (error) {
-    // The logger needs a valid configuration, so this message is written directly.
-    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
-    process.exit(1);
-  }
-}
 
 const env = loadEnvOrExit();
 const logger = createLogger(env);
@@ -30,48 +23,36 @@ async function start(): Promise<void> {
   ]);
 
   const background = createBackground(logger);
+  const queues = createQueues({ redis, logger });
+  const direct = createMailer(env);
+  const appUrl = env.APP_URL;
   const app = createApp({
     env,
     logger,
     redis,
-    mailer: createMailer(env),
+    mailer: createQueuedMailer({ queues, direct, logger }),
     background,
     readinessChecks: { mongodb: pingDatabase, redis: () => redis.ping() },
   });
   const server = createServer(app);
   const realtime = createRealtime({ httpServer: server, env, logger, redis });
+  const stopReceiving = await receiveFromWorker({ redis, logger });
+  takeInNotifications({ queues, background, direct, appUrl, logger });
+  const workers = env.RUN_WORKER_IN_API
+    ? await startWorkers({ redis, logger, mailer: direct, queues, appUrl })
+    : null;
 
-  // Finish requests that are already running, then close the connections.
-  let stopping = false;
-  const shutdown = (signal: string) => {
-    if (stopping) return;
-    stopping = true;
-    logger.info({ signal }, 'Shutting down');
-    setTimeout(() => {
-      logger.error('Shutdown took too long, forcing exit');
-      process.exit(1);
-    }, SHUTDOWN_TIMEOUT_MS).unref();
-
+  onShutdown(logger, [
     // Ends the live connections and waits for the running requests.
-    realtime
-      .close()
-      // Emails may still be on their way, and they need the database.
-      .then(() => background.idle())
-      .then(() => {
-        redis.disconnect();
-        return disconnectDatabase();
-      })
-      .then(() => {
-        logger.info('Shutdown complete');
-        process.exit(0);
-      })
-      .catch((error: unknown) => {
-        logger.error({ err: error }, 'Shutdown failed');
-        process.exit(1);
-      });
-  };
-  process.on('SIGTERM', shutdown);
-  process.on('SIGINT', shutdown);
+    () => realtime.close(),
+    () => workers?.close(),
+    // Jobs may still be on their way to the queues, and some work needs the database.
+    () => background.idle(),
+    () => queues.close(),
+    stopReceiving,
+    () => redis.disconnect(),
+    disconnectDatabase,
+  ]);
 
   server.on('error', (error) => {
     logger.fatal({ err: error }, 'HTTP server failed');
@@ -80,7 +61,4 @@ async function start(): Promise<void> {
   server.listen(env.PORT, () => logger.info(`API listening on http://localhost:${env.PORT}`));
 }
 
-start().catch((error: unknown) => {
-  logger.fatal({ err: error }, 'Startup failed');
-  process.exit(1);
-});
+exitOnFailure(logger, start);

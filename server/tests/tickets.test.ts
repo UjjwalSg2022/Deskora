@@ -508,11 +508,13 @@ describe('the list', () => {
     expect(await counts(agent)).toEqual({
       mine: 1,
       unassigned: 1,
+      overdue: 0,
       byStatus: { ...none, open: 2, resolved: 0 },
     });
     expect(await counts(owner)).toEqual({
       mine: 0,
       unassigned: 1,
+      overdue: 0,
       byStatus: { ...none, open: 2, resolved: 1 },
     });
   });

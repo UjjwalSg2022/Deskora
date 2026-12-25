@@ -10,6 +10,8 @@ const membershipSchema = new Schema(
     role: { type: String, enum: ROLES, required: true },
     teamIds: { type: [Schema.Types.ObjectId], required: true, default: [] },
     status: { type: String, enum: MEMBER_STATUSES, required: true, default: 'active' },
+    // Empty until the person chooses. Then the defaults count.
+    notificationPreferences: { type: Schema.Types.Mixed, default: null },
     joinedAt: { type: Date, required: true },
     removedAt: { type: Date, default: null },
   },

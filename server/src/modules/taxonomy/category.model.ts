@@ -7,6 +7,8 @@ const categorySchema = new Schema(
     name: { type: String, required: true, minlength: 2, maxlength: 50 },
     nameKey: { type: String, required: true },
     defaultTeamId: { type: Schema.Types.ObjectId, default: null },
+    // Empty means the default policy.
+    slaPolicyId: { type: Schema.Types.ObjectId, default: null },
     visibleInPortal: { type: Boolean, required: true, default: true },
     archivedAt: { type: Date, default: null },
   },

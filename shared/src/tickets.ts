@@ -10,6 +10,7 @@ import {
   pageNumber,
   personName,
 } from './fields';
+import type { TicketSla } from './sla';
 import type { CategoryRef, Tag } from './taxonomy';
 import type { TeamRef } from './teams';
 
@@ -80,8 +81,19 @@ export const listTicketsSchema = z.strictObject({
   createdFrom: moment.optional(),
   createdTo: moment.optional(),
   deleted: z.literal('true').optional(),
+  /** `breached` means overdue now. A promise that was kept late no longer counts. */
+  sla: z.enum(['due_soon', 'breached']).optional(),
   sort: z
-    .enum(['updatedAt', '-updatedAt', 'createdAt', '-createdAt', 'priorityRank', '-priorityRank'])
+    .enum([
+      'updatedAt',
+      '-updatedAt',
+      'createdAt',
+      '-createdAt',
+      'priorityRank',
+      '-priorityRank',
+      // The next deadline first. Tickets without a running clock come last.
+      'dueAt',
+    ])
     .default('-updatedAt'),
   page: pageNumber,
   limit: pageLimit,
@@ -180,6 +192,8 @@ export interface TicketSummary {
   lastMessageAt: string | null;
   /** Messages and notes by other people that the caller has not read. */
   unreadCount: number;
+  /** Null for tickets from before SLA policies existed. */
+  sla: TicketSla | null;
   deletedAt: string | null;
   version: number;
 }
@@ -199,6 +213,8 @@ export interface TicketCounts {
   mine: number;
   /** Unresolved tickets that nobody has claimed. */
   unassigned: number;
+  /** Unresolved tickets with a broken promise that is still open. */
+  overdue: number;
   byStatus: Record<TicketStatus, number>;
 }
 
@@ -214,6 +230,9 @@ export const TICKET_ACTIVITY_TYPES = [
   'details_edited',
   'deleted',
   'restored',
+  'sla_warned',
+  'sla_breached',
+  'escalated',
 ] as const;
 export type TicketActivityType = (typeof TICKET_ACTIVITY_TYPES)[number];
 

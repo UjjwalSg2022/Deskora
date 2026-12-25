@@ -1,7 +1,9 @@
 import {
   allowedTransitions,
   type PersonRef,
+  type SlaClock,
   type TicketDetail,
+  type TicketSla,
   type TicketSummary,
 } from '@deskora/shared';
 import { staffActor } from '../../tenancy/history-fields';
@@ -12,7 +14,9 @@ import * as memberships from '../memberships/membership.service';
 import * as taxonomy from '../taxonomy/taxonomy-records.service';
 import * as teams from '../teams/team-records.service';
 import * as users from '../users/user.service';
+import type { StoredClock } from '../sla/sla-clock';
 import type { TicketDocument } from './ticket.model';
+import { slaOf } from './ticket-writer';
 
 const unique = (ids: ({ toString(): string } | null | undefined)[]) => [
   ...new Set(ids.filter((id) => id != null).map(String)),
@@ -61,6 +65,34 @@ async function loadReferences(tenant: TenantContext, tickets: TicketDocument[]) 
 }
 type References = Awaited<ReturnType<typeof loadReferences>>;
 
+function toClock(clock: StoredClock, now: Date): SlaClock {
+  const { targetMinutes, consumedMinutes, runningSince, warnAt, dueAt, metAt } = clock;
+  const isPaused = !metAt && !runningSince;
+  // Also when it was broken in the last minute, before the job has noted it.
+  const breachedAt = clock.breachedAt ?? (dueAt && dueAt <= now ? dueAt : null);
+  return {
+    targetMinutes,
+    state: metAt ? 'met' : isPaused ? 'paused' : 'running',
+    warnAt: warnAt?.toISOString() ?? null,
+    dueAt: dueAt?.toISOString() ?? null,
+    metAt: metAt?.toISOString() ?? null,
+    breachedAt: breachedAt?.toISOString() ?? null,
+    remainingMinutes: isPaused ? Math.max(0, Math.round(targetMinutes - consumedMinutes)) : null,
+  };
+}
+
+function toSla(ticket: TicketDocument): TicketSla | null {
+  const sla = slaOf(ticket);
+  if (!sla) return null;
+  const now = new Date();
+  return {
+    policyName: sla.policySnapshot.name,
+    hoursMode: sla.policySnapshot.hoursMode,
+    firstResponse: toClock(sla.firstResponse, now),
+    resolution: toClock(sla.resolution, now),
+  };
+}
+
 function toSummary(ticket: TicketDocument, references: References): TicketSummary {
   const teamId = ticket.assignedTeamId.toString();
   const customerId = ticket.customerId.toString();
@@ -84,6 +116,7 @@ function toSummary(ticket: TicketDocument, references: References): TicketSummar
     updatedAt: ticket.updatedAt.toISOString(),
     lastMessageAt: ticket.lastMessageAt?.toISOString() ?? null,
     unreadCount: references.unread.get(ticket.id) ?? 0,
+    sla: toSla(ticket),
     deletedAt: ticket.deletedAt?.toISOString() ?? null,
     version: ticket.version,
   };

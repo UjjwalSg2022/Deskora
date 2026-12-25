@@ -1,9 +1,18 @@
-import type { BulkTicketResult, Customer, Permission, Tag, TicketDetail } from '@deskora/shared';
+import {
+  DEFAULT_NOTIFICATION_PREFERENCES,
+  type BulkTicketResult,
+  type Customer,
+  type Permission,
+  type SlaPolicy,
+  type Tag,
+  type TicketDetail,
+} from '@deskora/shared';
 import { SignJWT } from 'jose';
 import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { featureRoutes } from '../src/app';
+import { deliver } from '../src/modules/notifications/notification-delivery.service';
 import { tenantModels } from '../src/tenancy/tenant-guard';
 import {
   codeOf,
@@ -16,7 +25,7 @@ import {
   type Person,
   type World,
 } from './support/harness';
-import { ticketHelpers } from './support/tickets';
+import { SLA_TERMS, ticketHelpers } from './support/tickets';
 
 /**
  * Proves that one organization cannot reach another. Organization A holds secrets. For
@@ -38,6 +47,8 @@ interface Fixture extends World {
   tagId: string;
   customerId: string;
   ticketId: string;
+  slaPolicyId: string;
+  notificationId: string;
 }
 let a: Fixture;
 let b: Fixture;
@@ -217,7 +228,10 @@ const TENANT_ROUTES: Record<string, TenantRoute> = {
   },
   'POST /categories': {
     permission: 'taxonomy.manage',
-    attacks: () => [['/categories', { name: 'Spies', defaultTeamId: a.teamId }]],
+    attacks: () => [
+      ['/categories', { name: 'Spies', defaultTeamId: a.teamId }],
+      ['/categories', { name: 'Spies', slaPolicyId: a.slaPolicyId }],
+    ],
     own: () => ['/categories', { name: `${MARK} Category` }],
   },
   'PATCH /categories/:categoryId': {
@@ -225,6 +239,7 @@ const TENANT_ROUTES: Record<string, TenantRoute> = {
     attacks: () => [
       [`/categories/${a.categoryId}`, { name: 'Taken over' }],
       [`/categories/${b.categoryId}`, { defaultTeamId: a.teamId }],
+      [`/categories/${b.categoryId}`, { slaPolicyId: a.slaPolicyId }],
     ],
   },
   'GET /tags': { permission: 'taxonomy.read', own: () => ['/tags'] },
@@ -239,6 +254,50 @@ const TENANT_ROUTES: Record<string, TenantRoute> = {
   'DELETE /tags/:tagId': {
     permission: 'taxonomy.manage',
     attacks: () => [[`/tags/${a.tagId}`]],
+  },
+  'GET /sla-policies': { permission: 'sla.read', own: () => ['/sla-policies'] },
+  'POST /sla-policies': {
+    permission: 'sla.manage',
+    own: () => ['/sla-policies', { ...SLA_TERMS, name: `${MARK} Policy` }],
+  },
+  'GET /sla-policies/:policyId': {
+    permission: 'sla.read',
+    attacks: () => [[`/sla-policies/${a.slaPolicyId}`]],
+    own: () => [`/sla-policies/${b.slaPolicyId}`],
+  },
+  'PATCH /sla-policies/:policyId': {
+    permission: 'sla.manage',
+    attacks: () => [[`/sla-policies/${a.slaPolicyId}`, { name: 'Taken over' }]],
+  },
+  'POST /sla-policies/:policyId/make-default': {
+    permission: 'sla.manage',
+    attacks: () => [[`/sla-policies/${a.slaPolicyId}/make-default`]],
+  },
+  'DELETE /sla-policies/:policyId': {
+    permission: 'sla.manage',
+    attacks: () => [[`/sla-policies/${a.slaPolicyId}`]],
+  },
+  'GET /notifications': { permission: 'notifications.self', own: () => ['/notifications'] },
+  'GET /notifications/unread-count': {
+    permission: 'notifications.self',
+    own: () => ['/notifications/unread-count'],
+  },
+  'PATCH /notifications/:notificationId/read': {
+    permission: 'notifications.self',
+    attacks: () => [[`/notifications/${a.notificationId}/read`]],
+    own: () => [`/notifications/${b.notificationId}/read`],
+  },
+  'POST /notifications/read-all': {
+    permission: 'notifications.self',
+    own: () => ['/notifications/read-all'],
+  },
+  'GET /notification-preferences': {
+    permission: 'notifications.self',
+    own: () => ['/notification-preferences'],
+  },
+  'PUT /notification-preferences': {
+    permission: 'notifications.self',
+    own: () => ['/notification-preferences', DEFAULT_NOTIFICATION_PREFERENCES],
   },
   'GET /tickets': { permission: 'tickets.read', own: () => ['/tickets?q=Zebra'] },
   'GET /tickets/counts': { permission: 'tickets.read', own: () => ['/tickets/counts'] },
@@ -380,7 +439,11 @@ async function createFixture(name: string, slug: string): Promise<Fixture> {
       email: `${name.toLowerCase()}-customer@example.com`,
     })
     .expect(201);
+  const policy = await owner
+    .post('/sla-policies', { ...SLA_TERMS, name: `${name} Policy` })
+    .expect(201);
   const ids = {
+    slaPolicyId: dataOf<SlaPolicy>(policy).id,
     categoryId: dataOf<{ id: string }>(category).id,
     tagId: dataOf<Tag>(tag).id,
     customerId: dataOf<Customer>(customer).id,
@@ -400,9 +463,16 @@ async function createFixture(name: string, slug: string): Promise<Fixture> {
     const message = { type, body: `${name} ${type}`, clientMessageId: randomUUID() };
     await owner.post(`/tickets/${ticketId}/messages`, message).expect(201);
   }
+  // For the owner, who assigned the ticket to someone else.
+  const breach = { type: 'sla_breached', target: 'resolution', key: 'x' } as const;
+  await deliver({ ...breach, organizationId: world.org, ticketId }, () => Promise.resolve());
+  const notification = await mongoose.models.Notification!.collection.findOne({
+    'recipient.id': new mongoose.Types.ObjectId(world.owner.id),
+  });
   return {
     ...world,
     ...ids,
+    notificationId: notification!._id.toString(),
     agent,
     teamId: team.id,
     invitationId: dataOf<{ id: string }>(invitation).id,
@@ -436,7 +506,9 @@ const fill = (route: string, { org, agent, ...ids }: Fixture) =>
     .replace(':customerId', ids.customerId)
     .replace(':categoryId', ids.categoryId)
     .replace(':tagId', ids.tagId)
-    .replace(':ticketId', ids.ticketId);
+    .replace(':ticketId', ids.ticketId)
+    .replace(':policyId', ids.slaPolicyId)
+    .replace(':notificationId', ids.notificationId);
 
 const routes = Object.entries(TENANT_ROUTES);
 
@@ -476,6 +548,8 @@ describe('organization B against organization A', () => {
         a.tagId,
         a.customerId,
         a.ticketId,
+        a.slaPolicyId,
+        a.notificationId,
       ]) {
         expect(response.text).not.toContain(secret);
       }

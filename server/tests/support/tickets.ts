@@ -1,8 +1,10 @@
 import type {
   Category,
+  CreateSlaPolicyInput,
   Customer,
   Message,
   MessageType,
+  SlaPolicy,
   Tag,
   TicketActivity,
   TicketDetail,
@@ -11,7 +13,16 @@ import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import { createPortalTokens } from '../../src/modules/auth/access-token';
 import * as sessions from '../../src/modules/auth/session.service';
+import { postAsCustomer } from '../../src/modules/conversations/conversation.service';
 import { dataOf, env, type Person, type useHarness } from './harness';
+
+const target = { firstResponseMinutes: 60, resolutionMinutes: 600 };
+/** Counts day and night, so that a test does not depend on the day it runs. */
+export const SLA_TERMS = {
+  hoursMode: 'calendar',
+  targets: { low: target, medium: target, high: target, urgent: target },
+  escalation: { notifyTeamLead: true, notifyAdmins: true, raisePriority: false },
+} satisfies Omit<CreateSlaPolicyInput, 'name'>;
 
 /** Shortcuts for customers, categories, tags and tickets. They all go through the API. */
 export function ticketHelpers(t: ReturnType<typeof useHarness>) {
@@ -67,6 +78,29 @@ export function ticketHelpers(t: ReturnType<typeof useHarness>) {
         .expect(201),
     );
 
+  /** Makes a policy the default one, so it counts for tickets created from now on. */
+  const usePolicy = async (person: Person, terms: Partial<CreateSlaPolicyInput> = {}) => {
+    const body = { name: 'Test policy', ...SLA_TERMS, ...terms };
+    const policy = dataOf<SlaPolicy>(await t.as(person).post('/sla-policies', body).expect(201));
+    await t.as(person).post(`/sla-policies/${policy.id}/make-default`).expect(200);
+    return policy;
+  };
+
+  /** A message by the customer of this ticket. */
+  const answerAsCustomer = async (organizationId: string, ticketId: string, body: string) => {
+    const ticket = await stored(ticketId);
+    const organization = await mongoose.models.Organization!.collection.findOne({
+      _id: new mongoose.Types.ObjectId(organizationId),
+    });
+    const customer = {
+      organizationId,
+      customerId: String(ticket.customerId),
+      name: 'Ravi Kumar',
+      defaultTeamId: String(organization?.defaultTeamId),
+    };
+    await postAsCustomer(customer, ticketId, { body, clientMessageId: randomUUID() });
+  };
+
   /** What the login of Phase 8 will do. No route gives out a customer token yet. */
   async function signInCustomer(organizationId: string, customerId: string) {
     const customer = { organizationId, customerId };
@@ -92,6 +126,8 @@ export function ticketHelpers(t: ReturnType<typeof useHarness>) {
     change,
     activityOf,
     post,
+    usePolicy,
+    answerAsCustomer,
     signInCustomer,
     stored,
   };

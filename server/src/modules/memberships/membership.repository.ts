@@ -1,4 +1,4 @@
-import type { MemberStatus, Role } from '@deskora/shared';
+import type { MemberStatus, NotificationPreferences, Role } from '@deskora/shared';
 import type { Types } from 'mongoose';
 import { anyId, anyOf, scoped, toId } from '../../tenancy/scoped';
 import type { TenantScope } from '../../tenancy/tenant-context';
@@ -64,6 +64,7 @@ export interface MembershipChanges {
   status?: MemberStatus;
   joinedAt?: Date;
   removedAt?: Date | null;
+  notificationPreferences?: NotificationPreferences;
 }
 
 export const create = (

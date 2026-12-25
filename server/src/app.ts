@@ -23,8 +23,13 @@ import {
 } from './modules/invitations/invitation.routes';
 import { createInvitationService } from './modules/invitations/invitation.service';
 import { memberRoutes } from './modules/memberships/member.routes';
+import {
+  notificationPreferenceRoutes,
+  notificationRoutes,
+} from './modules/notifications/notification.routes';
 import { workspaceRoutes } from './modules/organizations/workspace.routes';
 import { portalConversationRoutes } from './modules/portal/portal-conversation.routes';
+import { slaPolicyRoutes } from './modules/sla/sla-policy.routes';
 import { categoryRoutes, tagRoutes } from './modules/taxonomy/taxonomy.routes';
 import { teamRoutes } from './modules/teams/team.routes';
 import { ticketRoutes } from './modules/tickets/ticket.routes';
@@ -71,8 +76,11 @@ export function featureRoutes(dependencies: AppDependencies): [path: string, rou
     ['/customers', customerRoutes(shared)],
     ['/categories', categoryRoutes(shared)],
     ['/tags', tagRoutes({ ...shared, background })],
+    ['/sla-policies', slaPolicyRoutes(shared)],
     ['/tickets', ticketRoutes(shared)],
     ['/tickets', conversationRoutes(shared)],
+    ['/notifications', notificationRoutes(shared)],
+    ['/notification-preferences', notificationPreferenceRoutes(shared)],
     ['/portal', portalConversationRoutes({ inPortal, redis, logger })],
   ];
 }

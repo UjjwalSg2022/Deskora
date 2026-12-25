@@ -4,9 +4,9 @@ import * as memberships from '../memberships/membership.service';
 import type { OrganizationDocument } from './organization.model';
 import * as organizations from './organization.repository';
 
-/** A workspace waiting for deletion is closed to everyone except its owner. */
+/** A workspace waiting for deletion is closed to all but its owner, and in the end to them too. */
 const isOpenTo = (organization: OrganizationDocument, { role }: memberships.MembershipDocument) =>
-  organization.status !== 'pending_deletion' || role === 'owner';
+  organization.status !== 'pending_deletion' || (role === 'owner' && !organization.purgeStartedAt);
 
 /** The workspaces that this person can open, oldest membership first. */
 export async function listOwn(userId: string): Promise<WorkspaceSummary[]> {

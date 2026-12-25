@@ -101,3 +101,8 @@ export async function countUnread(
   );
   return new Map(rows.map((row) => [row._id.toString(), row.count]));
 }
+
+export async function deleteForTicket(tenant: TenantScope, ticketId: string): Promise<void> {
+  await messages(tenant).deleteMany({ ticketId: toId(ticketId) });
+  await reads(tenant).deleteMany({ ticketId: toId(ticketId) });
+}

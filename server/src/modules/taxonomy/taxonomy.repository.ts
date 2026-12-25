@@ -35,11 +35,16 @@ export const findCategory = (tenant: TenantScope, id: string) =>
 
 export const createCategory = (
   tenant: TenantScope,
-  { defaultTeamId, ...fields }: { name: string; defaultTeamId?: string; visibleInPortal?: boolean },
+  {
+    defaultTeamId,
+    slaPolicyId,
+    ...fields
+  }: { name: string; defaultTeamId?: string; slaPolicyId?: string; visibleInPortal?: boolean },
 ) =>
   categories(tenant).create({
     ...withKey(fields),
     defaultTeamId: defaultTeamId ? toId(defaultTeamId) : null,
+    slaPolicyId: slaPolicyId ? toId(slaPolicyId) : null,
   });
 
 export const createCategories = (tenant: TenantScope, names: readonly string[]) =>
@@ -51,6 +56,7 @@ export const updateCategory = (
   changes: {
     name?: string;
     defaultTeamId?: string | null;
+    slaPolicyId?: string | null;
     visibleInPortal?: boolean;
     archivedAt?: Date | null;
   },
@@ -59,6 +65,10 @@ export const updateCategory = (
 /** Sends new tickets to another team, for when a team is archived. */
 export const replaceDefaultTeam = (tenant: TenantScope, from: string, to: string) =>
   categories(tenant).updateMany({ defaultTeamId: toId(from) }, { $set: { defaultTeamId: to } });
+
+/** For a policy that is deleted. Its categories use the default one again. */
+export const clearPolicy = (tenant: TenantScope, policyId: string) =>
+  categories(tenant).updateMany({ slaPolicyId: toId(policyId) }, { $set: { slaPolicyId: null } });
 
 export const listTags = (tenant: TenantScope, search?: string) =>
   tags(tenant)

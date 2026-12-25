@@ -1,3 +1,4 @@
+import { glob, readFile } from 'node:fs/promises';
 import mongoose, { Schema, Types } from 'mongoose';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { scoped } from '../src/tenancy/scoped';
@@ -105,6 +106,19 @@ describe('scoped repository', () => {
   });
 });
 
+it('knows every tenant collection, so that a purge forgets none', async () => {
+  const modules = new URL('../src/modules/', import.meta.url);
+  const expected: string[] = [];
+  for await (const file of glob('*/*.model.ts', { cwd: modules })) {
+    const source = await readFile(new URL(file, modules), 'utf8');
+    if (source.includes('...tenantField')) expected.push(file.replace(/\.ts$/, ''));
+  }
+  const loaded = await readFile(new URL('../src/jobs/tenant-data.ts', import.meta.url), 'utf8');
+  const listed = [...loaded.matchAll(/modules\/(.+\.model)'/g)].map((match) => match[1]);
+  expect(expected.length).toBeGreaterThan(10);
+  expect(listed.sort()).toEqual(expected.sort());
+});
+
 it('guards every model that has an organizationId', () => {
   // A session is found by its ID before the organization is known. Only customers have one.
   const owned = Object.values(mongoose.models).filter(
@@ -112,17 +126,6 @@ it('guards every model that has an organizationId', () => {
   );
   expect(owned.filter((model) => !isGuarded(model.schema)).map((model) => model.modelName)).toEqual(
     [],
-  );
-  const names = tenantModels().map((model) => model.modelName);
-  expect(names).toEqual(
-    expect.arrayContaining([
-      'AuditLog',
-      'Invitation',
-      'Membership',
-      'Message',
-      'Team',
-      'TicketRead',
-    ]),
   );
   for (const model of tenantModels()) {
     expect(model.schema.path('organizationId').options).toMatchObject({
