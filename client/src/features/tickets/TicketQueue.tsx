@@ -1,7 +1,9 @@
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useShortcuts } from '../../hooks/use-shortcuts';
+import { useNow } from '../../hooks/use-now';
 import { formatAgo } from '../../utils/format';
 import { usePolling } from '../live/live-context';
+import { Deadline } from '../sla/Deadline';
 import { useWorkspace } from '../workspace/workspace-context';
 import { StatusBadge, UnreadBadge } from './badges';
 import { useListTicketsQuery } from './ticket-api';
@@ -13,6 +15,7 @@ export function TicketQueue({ current }: { current: number }) {
   const { search } = useLocation();
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const now = useNow();
   const filters = readFilters(params);
   const polling = usePolling();
   const { data } = useListTicketsQuery(toApiParams(filters), polling);
@@ -51,7 +54,10 @@ export function TicketQueue({ current }: { current: number }) {
               </span>
               <span className="my-1.5 line-clamp-2 leading-5 font-medium">{ticket.subject}</span>
               <span className="flex items-center justify-between gap-2">
-                <StatusBadge status={ticket.status} />
+                <span className="flex min-w-0 items-center gap-2">
+                  <StatusBadge status={ticket.status} />
+                  <Deadline ticket={ticket} now={now} />
+                </span>
                 {ticket.number !== current && <UnreadBadge count={ticket.unreadCount} />}
               </span>
             </Link>

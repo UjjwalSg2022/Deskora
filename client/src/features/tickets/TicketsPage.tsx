@@ -188,6 +188,7 @@ function NoTickets({ filters, onChange }: TicketListProps) {
     active: ['Nothing to do', 'New and unfinished tickets appear here.'],
     mine: ['Nothing is assigned to you', 'Take a ticket from the Unassigned view.'],
     unassigned: ['Every ticket has an agent', 'New tickets without an agent appear here.'],
+    overdue: ['Nothing is overdue', 'Tickets that miss a deadline appear here.'],
     all: ['No tickets yet', 'Create one when a customer calls or writes.'],
     deleted: ['No deleted tickets', 'Deleted tickets can be restored from here.'],
   };

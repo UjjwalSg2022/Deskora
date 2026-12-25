@@ -39,9 +39,11 @@ test('the main pages have no detectable accessibility problems', async ({ page }
   await check(`${app}/tickets/1001`, '#1001 Invoice is wrong');
   await check(`${app}/tickets/new`, 'New ticket');
   await check(`${app}/customers`, 'Customers');
+  await check(`${app}/notifications`, 'Notifications');
   await check(`${app}/account`, 'My account');
   await check(`${app}/settings/general`, 'General');
   await check(`${app}/settings/members`, 'Members');
   await check(`${app}/settings/teams`, 'Teams');
   await check(`${app}/settings/taxonomy`, 'Categories and tags');
+  await check(`${app}/settings/sla`, 'SLA and hours');
 });

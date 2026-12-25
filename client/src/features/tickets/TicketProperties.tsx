@@ -5,6 +5,7 @@ import { Field } from '../../components/ui/Field';
 import { useToast } from '../../hooks/use-toast';
 import { formatDateTime } from '../../utils/format';
 import { PRIORITY_LABELS } from '../../utils/labels';
+import { TicketPromises } from '../sla/Deadline';
 import { useListCategoriesQuery } from '../taxonomy/taxonomy-api';
 import { useActiveTeams } from '../teams/use-active-teams';
 import { useWorkspace } from '../workspace/workspace-context';
@@ -64,6 +65,7 @@ export function TicketProperties({ ticket }: { ticket: TicketDetail }) {
 
   return (
     <div className="space-y-4">
+      <TicketPromises ticket={ticket} />
       {select(
         'Assigned to',
         assignee?.id ?? '',

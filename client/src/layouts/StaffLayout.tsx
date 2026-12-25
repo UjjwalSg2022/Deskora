@@ -1,4 +1,5 @@
 import {
+  Bell,
   ChevronsUpDown,
   CircleUser,
   Contact,
@@ -21,6 +22,7 @@ import { Dialog } from '../components/ui/Dialog';
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from '../components/ui/Menu';
 import { useLogoutMutation } from '../features/auth/auth-api';
 import { settingsPages } from '../features/workspace/settings-pages';
+import { useCountUnreadQuery } from '../features/notifications/notification-api';
 import { useLive, usePolling } from '../features/live/live-context';
 import { LiveProvider } from '../features/live/LiveProvider';
 import { useWorkspace } from '../features/workspace/workspace-context';
@@ -73,7 +75,8 @@ function Shell() {
         >
           <MenuIcon aria-hidden className="size-5" />
         </Button>
-        <span className="truncate font-semibold">{workspace.name}</span>
+        <span className="min-w-0 flex-1 truncate font-semibold">{workspace.name}</span>
+        <BellLink />
       </header>
       <Dialog look="menu" title="Navigation" open={menuOpen} onClose={() => setMenuOpen(false)}>
         <Navigation onNavigate={() => setMenuOpen(false)} onHelp={showHelp} />
@@ -106,15 +109,35 @@ function Shell() {
   );
 }
 
+/** For small screens, where the navigation is hidden. */
+function BellLink() {
+  const { to } = useWorkspace();
+  const { data: unread = 0 } = useCountUnreadQuery(undefined, usePolling());
+  return (
+    <Link
+      to={to('notifications')}
+      aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
+      className={`${buttonClass({ variant: 'ghost', size: 'icon' })} relative`}
+    >
+      <Bell aria-hidden className="size-5" />
+      {unread > 0 && (
+        <span aria-hidden className="bg-accent absolute top-1 right-1 size-2 rounded-full" />
+      )}
+    </Link>
+  );
+}
+
 interface NavItemProps {
   to: string;
   icon: LucideIcon;
   label: string;
   count?: number;
+  /** What the number means, for screen readers. */
+  countNote?: string;
   onNavigate?: () => void;
 }
 
-function NavItem({ to, icon: Icon, label, count, onNavigate }: NavItemProps) {
+function NavItem({ to, icon: Icon, label, count, countNote, onNavigate }: NavItemProps) {
   return (
     <NavLink
       to={to}
@@ -131,7 +154,7 @@ function NavItem({ to, icon: Icon, label, count, onNavigate }: NavItemProps) {
       {count !== undefined && count > 0 && (
         <span className="text-xs tabular-nums">
           {count}
-          <span className="sr-only"> assigned to you</span>
+          <span className="sr-only"> {countNote}</span>
         </span>
       )}
     </NavLink>
@@ -147,6 +170,7 @@ function Navigation({ onNavigate, onHelp }: NavigationProps) {
   const { can, to } = useWorkspace();
   const polling = usePolling();
   const { data: counts } = useGetTicketCountsQuery(undefined, polling);
+  const { data: unread } = useCountUnreadQuery(undefined, polling);
   const firstSettingsPage = settingsPages(can)[0];
   return (
     <nav aria-label="Main" className="flex w-full flex-col gap-1">
@@ -172,6 +196,15 @@ function Navigation({ onNavigate, onHelp }: NavigationProps) {
         icon={Ticket}
         label="Tickets"
         count={counts?.mine}
+        countNote="assigned to you"
+        onNavigate={onNavigate}
+      />
+      <NavItem
+        to={to('notifications')}
+        icon={Bell}
+        label="Notifications"
+        count={unread}
+        countNote="unread"
         onNavigate={onNavigate}
       />
       <NavItem to={to('customers')} icon={Contact} label="Customers" onNavigate={onNavigate} />

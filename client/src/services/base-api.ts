@@ -20,6 +20,9 @@ export const baseApi = createApi({
     'TicketList',
     'Activity',
     'Message',
+    'SlaPolicy',
+    'Notification',
+    'NotificationPreferences',
   ],
   // Going back to a page shows the saved data at once and checks for newer data.
   refetchOnMountOrArgChange: 5,

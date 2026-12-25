@@ -34,6 +34,13 @@ describe('filters in the address', () => {
     expect(createdTo).toBe(new Date(2026, 11, 1, 23, 59, 59, 999).toISOString());
   });
 
+  it('show overdue tickets, with the next deadline first', () => {
+    expect(toApiParams(read('view=overdue&sort=dueAt'))).toMatchObject({
+      sla: 'breached',
+      sort: 'dueAt',
+    });
+  });
+
   it('do not send a search that is too short', () => {
     expect(toApiParams(read('q=a'))).not.toHaveProperty('q');
     expect(toApiParams(read('q=ab'))).toMatchObject({ q: 'ab' });
@@ -81,6 +88,15 @@ describe('history', () => {
     [
       text('tags_changed', ['tagIds', ['a', 'b'], ['b', 'c']]),
       'added the tag tag c and removed the tag tag a',
+    ],
+    [
+      text('sla_warned', ['target', null, 'first_response']),
+      'warned that the first reply is due soon',
+    ],
+    [text('sla_breached', ['target', null, 'resolution']), 'noted that the resolution is overdue'],
+    [
+      text('escalated', ['priority', 'medium', 'high']),
+      'raised the priority from Medium to High, because a deadline was missed',
     ],
     [text('category_changed', ['categoryId', 'a', null]), 'removed the category'],
   ])('says "%s"', (actual, expected) => {

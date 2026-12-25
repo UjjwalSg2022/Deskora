@@ -29,7 +29,7 @@ export function Conversation({ ticket }: { ticket: TicketDetail }) {
     if (isMissing) void refetch();
   }, [isMissing, latestMessageId, refetch]);
 
-  useMarkAsRead(ticket, messages?.at(-1));
+  useMarkAsRead(ticket.id, messages && (messages.at(-1) ?? 'none'));
 
   return (
     <Section
@@ -54,25 +54,27 @@ export function Conversation({ ticket }: { ticket: TicketDetail }) {
   );
 }
 
-/** A ticket counts as read while its newest message is on a page that someone looks at. */
-function useMarkAsRead(ticket: TicketDetail, newest: Message | undefined): void {
+/**
+ * A ticket counts as read while its newest message is on a page that someone looks at. Its
+ * notifications are read with it, so opening a ticket counts even when nothing is new in it.
+ */
+function useMarkAsRead(ticketId: string, newest: Message | 'none' | undefined): void {
   const { workspace } = useWorkspace();
   const [markRead] = useMarkReadMutation();
   const isVisible = usePageVisible();
   const reported = useRef<string | null>(null);
   const canWrite = workspace.status === 'active';
-  const { id: ticketId, unreadCount } = ticket;
-  const newestId = newest?.id;
-  const isMine = newest?.author.id === workspace.membershipId;
+  const newestId = newest === 'none' ? newest : newest?.id;
+  const isMine = newest !== 'none' && newest?.author.id === workspace.membershipId;
 
   useEffect(() => {
     if (!newestId || !isVisible || !canWrite || reported.current === newestId) return;
-    // My own message never counts as unread, but there may be others before it.
+    // My own message is nothing new to me, but there may be others before it.
     const isFirst = reported.current === null;
     reported.current = newestId;
-    if (isMine && (!isFirst || unreadCount === 0)) return;
+    if (isMine && !isFirst) return;
     void markRead(ticketId);
-  }, [newestId, isMine, isVisible, canWrite, ticketId, unreadCount, markRead]);
+  }, [newestId, isMine, isVisible, canWrite, ticketId, markRead]);
 }
 
 /** So close to the end that the person is reading the newest message. */

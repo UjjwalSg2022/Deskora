@@ -78,8 +78,8 @@ export function createLive(store: AppStore, organizationId: string): Live {
     dispatch(
       baseApi.util.invalidateTags(
         wasConnected
-          ? ['Ticket', 'TicketList', 'Activity', 'Message', 'Member']
-          : ['TicketList', 'Member'],
+          ? ['Ticket', 'TicketList', 'Activity', 'Message', 'Member', 'Notification']
+          : ['TicketList', 'Member', 'Notification'],
       ),
     );
     wasConnected = true;

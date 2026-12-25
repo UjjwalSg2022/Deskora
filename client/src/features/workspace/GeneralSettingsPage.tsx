@@ -29,6 +29,12 @@ const detailsSchema = z.strictObject({
   timezone: updateWorkspaceSchema.shape.timezone.unwrap(),
 });
 
+const settings = updateWorkspaceSchema.shape.settings.unwrap().shape;
+const rulesSchema = z.strictObject({
+  autoCloseDays: settings.autoCloseDays.unwrap(),
+  adminsCanManageSla: settings.adminsCanManageSla.unwrap(),
+});
+
 export function GeneralSettingsPage() {
   const { workspace } = useWorkspace();
   const { data, error, refetch } = useGetWorkspaceQuery(workspace.id);
@@ -41,6 +47,7 @@ export function GeneralSettingsPage() {
       {data && (
         <>
           <Details key={data.id} workspace={data} />
+          <Rules key={`rules-${data.id}`} workspace={data} />
           <Section
             title="Ownership"
             description="A workspace has one owner. After a transfer you become an admin."
@@ -105,6 +112,42 @@ function Details({ workspace }: { workspace: Workspace }) {
           error={errors.timezone?.message}
           {...register('timezone')}
         />
+      </Form>
+    </Section>
+  );
+}
+
+function Rules({ workspace }: { workspace: Workspace }) {
+  const [update] = useUpdateWorkspaceMutation();
+  const toast = useToast();
+  const { autoCloseDays, adminsCanManageSla } = workspace.settings;
+  const { register, errors, formProps } = useApiForm(rulesSchema, {
+    defaultValues: { autoCloseDays, adminsCanManageSla },
+    onSubmit: async (values) => {
+      await update({ workspaceId: workspace.id, settings: values }).unwrap();
+      toast.success('Rules saved.');
+    },
+  });
+  return (
+    <Section title="Rules">
+      <Form {...formProps} submitLabel="Save rules">
+        <TextField
+          label="Close solved tickets after (days)"
+          type="number"
+          min={1}
+          max={30}
+          hint="Until then the ticket can be opened again. A change counts for tickets that are solved from now on."
+          error={errors.autoCloseDays?.message}
+          {...register('autoCloseDays', { valueAsNumber: true })}
+        />
+        <label className="flex min-h-8 cursor-pointer items-center gap-2.5">
+          <input
+            type="checkbox"
+            className="accent-accent size-4"
+            {...register('adminsCanManageSla')}
+          />
+          Admins can change SLA policies and business hours
+        </label>
       </Form>
     </Section>
   );

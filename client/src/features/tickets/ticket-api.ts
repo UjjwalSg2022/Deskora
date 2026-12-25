@@ -131,6 +131,22 @@ export const markAsRead =
     }
   };
 
+/** The first reply stops a clock. That is no new version of the ticket, so it is loaded here. */
+export const replyArrived =
+  (ticketId: string) =>
+  (dispatch: AppDispatch, getState: () => RootState): void => {
+    const state = getState();
+    for (const { endpointName, originalArgs } of ticketApi.util.selectInvalidatedBy(state, [
+      'Ticket',
+    ])) {
+      if (endpointName !== 'getTicket') continue;
+      const number = originalArgs as number;
+      const { data } = ticketApi.endpoints.getTicket.select(number)(state);
+      if (data?.id !== ticketId || !data.sla || data.sla.firstResponse.state === 'met') continue;
+      dispatch(ticketApi.util.invalidateTags([{ type: 'Ticket', id: number }]));
+    }
+  };
+
 export const {
   useListTicketsQuery,
   useGetTicketCountsQuery,
