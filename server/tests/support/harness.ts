@@ -226,6 +226,11 @@ export function travel(ms: number) {
   vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + ms });
 }
 
+/** Stops the clock at exactly this moment. */
+export function travelTo(moment: Date) {
+  vi.useFakeTimers({ toFake: ['Date'], now: moment });
+}
+
 export const MINUTE = 60_000;
 export const DAY = 24 * 60 * MINUTE;
 /** A valid ID that belongs to nothing. */

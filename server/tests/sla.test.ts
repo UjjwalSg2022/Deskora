@@ -10,6 +10,7 @@ import {
   MINUTE,
   NO_ID,
   travel,
+  travelTo,
   useHarness,
   type Person,
   type World,
@@ -165,7 +166,7 @@ describe('a category', () => {
 describe('the clocks of a ticket', () => {
   it('follow the working hours and the timezone of the workspace', async () => {
     // Friday 16:00 in Kolkata. A medium ticket has 4 hours for the first answer.
-    travel(new Date('2027-01-08T16:00:00+05:30').getTime() - Date.now());
+    travelTo(new Date('2027-01-08T16:00:00+05:30'));
     owner = await t.login(owner.email);
     const { sla: ticketSla } = await h.createTicket(owner);
     expect(ticketSla?.firstResponse).toMatchObject({
@@ -176,7 +177,7 @@ describe('the clocks of a ticket', () => {
   });
 
   it('use the hours that the workspace has chosen', async () => {
-    travel(new Date('2027-01-08T16:00:00+05:30').getTime() - Date.now());
+    travelTo(new Date('2027-01-08T16:00:00+05:30'));
     owner = await t.login(owner.email);
     const always = [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
       weekday,
