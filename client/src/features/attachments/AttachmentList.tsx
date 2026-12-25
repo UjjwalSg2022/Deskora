@@ -3,6 +3,7 @@ import { Download, FileText, Image, LoaderCircle } from 'lucide-react';
 import { useState } from 'react';
 import { useToast } from '../../hooks/use-toast';
 import { formatBytes } from './file-form';
+import { startDownload } from './start-download';
 
 /** Staff and customers ask for links at different addresses. */
 export type GetLink = (attachmentId: string) => Promise<DownloadLink>;
@@ -13,12 +14,11 @@ export function AttachmentList({ files, getLink }: { files: Attachment[]; getLin
   const toast = useToast();
   if (files.length === 0) return null;
 
-  const download = async (id: string) => {
+  const download = async ({ id, fileName }: Attachment) => {
     setLoading(id);
     try {
       const { url } = await getLink(id);
-      // The answer is always a download, so the page stays where it is.
-      window.location.assign(url);
+      startDownload(url, fileName);
     } catch (error) {
       toast.error(error);
     } finally {
@@ -28,7 +28,8 @@ export function AttachmentList({ files, getLink }: { files: Attachment[]; getLin
 
   return (
     <ul aria-label="Attached files" className="mt-3 flex flex-wrap gap-2">
-      {files.map(({ id, fileName, mimeType, sizeBytes }) => {
+      {files.map((file) => {
+        const { id, fileName, mimeType, sizeBytes } = file;
         const Icon = mimeType.startsWith('image/') ? Image : FileText;
         return (
           <li key={id} className="max-w-full">
@@ -36,7 +37,7 @@ export function AttachmentList({ files, getLink }: { files: Attachment[]; getLin
               type="button"
               aria-label={`Download ${fileName}, ${formatBytes(sizeBytes)}`}
               disabled={loading === id}
-              onClick={() => void download(id)}
+              onClick={() => void download(file)}
               className="border-line bg-surface hover:bg-canvas rounded-control flex max-w-full cursor-pointer items-center gap-2 border px-2.5 py-1.5 text-left"
             >
               <Icon aria-hidden className="text-ink-muted size-4 shrink-0" />

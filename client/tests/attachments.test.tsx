@@ -74,18 +74,28 @@ describe('files of staff', () => {
     await waitFor(() => expect(discarded).toEqual([idOf(201)]));
   });
 
-  it('are downloaded with a new link each time', async () => {
+  it('are downloaded with a new link each time, in a frame, so that the page stays connected', async () => {
+    const opened: (string | null)[][] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click');
+    click.mockImplementation(function (this: HTMLAnchorElement) {
+      opened.push([this.getAttribute('href'), this.download, this.target]);
+    });
     serveTicket(() => ticket({ attachments: [file(210, 'order.pdf')] }));
     const links = vi.fn(() => ok({ url: '#file', expiresAt: '2026-12-25T08:00:00.000Z' }));
     apiServer.use(http.get(url('/attachments/:id/download'), links));
     const { user } = openApp(PATH);
     const button = await screen.findByRole('button', { name: /Download order.pdf/ });
     await user.click(button);
-    await waitFor(() => expect(window.location.hash).toBe('#file'));
+    await waitFor(() => expect(opened).toHaveLength(1));
     await waitFor(() => expect(button).toBeEnabled());
     await user.click(button);
-    await waitFor(() => expect(links).toHaveBeenCalledTimes(2));
-    window.location.hash = '';
+    await waitFor(() => expect(opened).toHaveLength(2));
+    expect(links).toHaveBeenCalledTimes(2);
+    expect(opened[0]).toEqual(['#file', 'order.pdf', 'deskora-download']);
+    const frames = document.querySelectorAll('iframe[name="deskora-download"]');
+    expect(frames).toHaveLength(1);
+    expect(frames[0]).not.toBeVisible();
+    click.mockRestore();
   });
 
   it('are at most five', async () => {
