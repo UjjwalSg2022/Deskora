@@ -39,7 +39,7 @@ function Policies() {
   return (
     <Section
       title="Policies"
-      description="How fast tickets should be answered and solved. A change counts for new tickets only."
+      description="How fast to answer and solve. Changes count for new tickets only."
       actions={
         <Button variant="secondary" size="sm" onClick={() => setOpen('new')}>
           <Plus aria-hidden className="size-4" />

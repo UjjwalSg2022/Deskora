@@ -52,11 +52,10 @@ Two queries must work without knowing the organization first: listing your own m
 - **Agents see names and teams of colleagues only.** They cannot filter by role or status, or search by email, because the filter would reveal what the list hides.
 - **Every agent has a team.** The API refuses to take away the last one, even when two requests remove two teams at the same moment.
 - **Changes and their audit entries are saved together.** `audit.record()` runs in the same transaction. There is no code to edit or delete an entry. The screen to read them comes in Phase 9.
+- **Deletion is final after 30 days.** Until then the owner can restore the workspace. Then a daily job erases all its data, see [background-jobs.md](background-jobs.md).
 - **The workspace name appears in emails to strangers.** So it cannot contain a web address, it is escaped, and invitations are limited to 50 a day per workspace.
 
 ## Known limitations
 
-- A workspace is closed for 30 days after a delete request, but nothing erases it afterwards until the cleanup job of Phase 7. Until then the owner can still restore it after 30 days.
-- New workspaces do not get an SLA policy yet. Phase 7 adds it, also to workspaces that already exist.
-- `portalEnabled`, `autoCloseDays` and business hours are saved, but nothing acts on them before Phases 7 and 8.
+- `portalEnabled` is saved, but nothing acts on it before Phase 8.
 - Only the operator can suspend a workspace, directly in the database.

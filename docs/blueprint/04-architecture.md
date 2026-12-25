@@ -240,7 +240,7 @@ sequenceDiagram
 | `ticket.removed` | Server to client | Old team or assignee after a transfer or deletion |
 | `ticket.status_changed` | Server to client | Customer room, customer-safe fields only |
 | `message.created` | Server to client | Ticket staff room; customer room too if public |
-| `notification.created`, `ticket.read` | Server to client | Member or customer room |
+| `notification.created`, `notifications.read`, `ticket.read` | Server to client | Member or customer room |
 | `presence.changed` | Server to client | For staff: all staff. For a customer: the ticket staff room |
 | `typing.changed` | Server to client | Other people in the ticket |
 | `ticket.open`, `ticket.leave` | Client to server | Joins or leaves after authorization |
@@ -253,15 +253,17 @@ Typing in the note composer is shown to staff only. Presence uses Redis keys tha
 
 | Queue | Job | Trigger | Safe to run twice because |
 | --- | --- | --- | --- |
-| `events` | Create notifications | After a ticket or message is saved | Unique key of event and recipient |
-| `email` | Send one email | Notification or account action | Job ID is the notification or token ID |
+| `events` | Create notifications | After a ticket, message or SLA breach is saved | Unique key of event and recipient |
+| `email` | Send one email | Notification or account action | An email of a notification is marked as sent; the job ID is the notification ID |
 | `sla` | Sweep due tickets, then evaluate each | Every minute | Update matches only if not yet warned or breached |
 | `maintenance` | Auto-close resolved tickets | Every 15 minutes | Update matches only Resolved tickets |
-| `maintenance` | Delete orphan files, purge expired data | Daily | Deleting twice has no effect |
+| `maintenance` | Purge expired data; delete orphan files from Phase 8 | Daily | Deleting twice has no effect |
 
 - **SLA uses a sweeper, not one timer per ticket.** Due times are stored on the ticket, and a job checks an indexed field every minute. If Redis is wiped, the next sweep catches up. Precision is about one minute, which suits targets measured in minutes and hours.
 - Jobs carry IDs, never message text or tokens. Email links are the exception: the raw one-time token is passed to the email job, which is removed at once on success or final failure.
 - Failed jobs retry 5 times with exponential backoff. They then raise an error log and, unless they carry a token, stay in the failed set for 14 days.
+- Schedules live in Redis. The worker checks them every minute and puts missing ones back.
+- A worker in its own process passes live updates to the API through Redis publish and subscribe.
 - Redis must use `noeviction`, and workers must close cleanly on shutdown, as the [BullMQ production guide](https://docs.bullmq.io/guide/going-to-production) requires.
 
 **Known limit:** jobs are queued just after the database commit. If the process dies in between, a notification can be lost, but the message and ticket are safe. A transactional outbox would close this gap. It is left out of the MVP as extra complexity.
