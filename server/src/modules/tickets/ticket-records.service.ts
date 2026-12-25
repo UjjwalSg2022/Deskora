@@ -4,8 +4,34 @@
  */
 import { TICKET_STATUSES, type TicketStatus } from '@deskora/shared';
 import { staffActor } from '../../tenancy/history-fields';
+import { publish, type TicketState } from '../../events/domain-events';
 import type { TenantContext, TenantScope } from '../../tenancy/tenant-context';
+import type { TicketDocument } from './ticket.model';
 import * as repository from './ticket.repository';
+
+const stateOf = (ticket: TicketDocument): TicketState => ({
+  teamId: ticket.assignedTeamId.toString(),
+  agentId: ticket.assignedAgentId?.toString() ?? null,
+  status: ticket.status,
+  deleted: ticket.deletedAt !== null,
+});
+
+/** Every change to a ticket calls this, so that open screens can follow it. */
+export function publishChange(
+  { organizationId }: TenantScope,
+  before: TicketDocument | null,
+  after: TicketDocument,
+): void {
+  publish('ticket.changed', {
+    organizationId,
+    ticketId: after.id,
+    number: after.number,
+    version: after.version,
+    customerId: after.customerId.toString(),
+    before: before && stateOf(before),
+    after: stateOf(after),
+  });
+}
 
 export const hasVisibleTicket = repository.existsForCustomer;
 export const visibleCustomerIds = repository.distinctCustomerIds;
@@ -25,9 +51,21 @@ export async function countByStatus(
   ) as Record<TicketStatus, number>;
 }
 
-type Unresolved = Awaited<ReturnType<typeof repository.listUnresolved>>;
+/** Many tickets change with one query, so their new state is read back afterwards. */
+async function publishChanges(tenant: TenantScope, before: TicketDocument[]): Promise<void> {
+  const after = await repository.findByIds(
+    tenant,
+    before.map((ticket) => ticket.id),
+  );
+  const byId = new Map(after.map((ticket) => [ticket.id, ticket]));
+  for (const ticket of before) {
+    const changed = byId.get(ticket.id);
+    if (changed) publishChange(tenant, ticket, changed);
+  }
+}
 
-async function unassign(tenant: TenantContext, tickets: Unresolved): Promise<void> {
+async function unassign(tenant: TenantContext, tickets: TicketDocument[]): Promise<void> {
+  if (tickets.length === 0) return;
   await repository.unassign(
     tenant,
     tickets.map((ticket) => ticket.id),
@@ -57,10 +95,9 @@ export async function releaseFrom(
   keepTeamIds: string[] = [],
 ): Promise<void> {
   const held = await repository.listUnresolved(tenant, { assignedAgentId: membershipId });
-  await unassign(
-    tenant,
-    held.filter((ticket) => !keepTeamIds.includes(ticket.assignedTeamId.toString())),
-  );
+  const released = held.filter((ticket) => !keepTeamIds.includes(ticket.assignedTeamId.toString()));
+  await unassign(tenant, released);
+  await publishChanges(tenant, released);
 }
 
 /** For archiving a team. An agent keeps a ticket only if they may work in the new team. */
@@ -90,4 +127,5 @@ export async function moveUnresolved(
       ({ assignedAgentId }) => assignedAgentId && !canKeep.includes(assignedAgentId.toString()),
     ),
   );
+  await publishChanges(tenant, tickets);
 }

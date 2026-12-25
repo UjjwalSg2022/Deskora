@@ -7,14 +7,16 @@ import { TextLink } from '../../components/shared/TextLink';
 import { buttonClass } from '../../components/ui/button-styles';
 import { SkeletonRows } from '../../components/ui/Skeleton';
 import { STATUS_LABELS } from '../../utils/labels';
-import { POLLING, useGetTicketCountsQuery, useListTicketsQuery } from '../tickets/ticket-api';
+import { useGetTicketCountsQuery, useListTicketsQuery } from '../tickets/ticket-api';
 import { toApiParams, readFilters, type TicketView } from '../tickets/ticket-filters';
 import { TicketRows } from '../tickets/TicketRows';
+import { usePolling } from '../live/live-context';
 import { useWorkspace } from '../workspace/workspace-context';
 
 export function DashboardPage() {
   const { workspace } = useWorkspace();
-  const { data: counts, error, refetch } = useGetTicketCountsQuery(undefined, POLLING);
+  const polling = usePolling();
+  const { data: counts, error, refetch } = useGetTicketCountsQuery(undefined, polling);
   const total = counts && Object.values(counts.byStatus).reduce((sum, count) => sum + count, 0);
 
   return (
@@ -118,10 +120,11 @@ function CountLink({ label, value, search }: CountProps) {
 /** The most urgent tickets of a view, with a link to all of them. */
 function ShortList({ title, view, empty }: { title: string; view: TicketView; empty: string }) {
   const { to } = useWorkspace();
+  const polling = usePolling();
   const search = `?view=${view}&sort=-priorityRank`;
   const { data, error, refetch } = useListTicketsQuery(
     { ...toApiParams(readFilters(new URLSearchParams(search))), limit: 5 },
-    POLLING,
+    polling,
   );
   return (
     <section aria-label={title} className="mb-7">

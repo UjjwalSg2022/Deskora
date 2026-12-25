@@ -26,7 +26,7 @@ Code throws `new AppError('NOT_FOUND', 'message')`. The code decides the HTTP st
 - **Redis goes down later:** requests continue without the general rate limit. Login, password and email routes count in memory instead. `/health/ready` returns 503, and the connection is retried until it works.
 - **MongoDB goes down later:** `/health/ready` returns 503 within 2 seconds, and the driver reconnects by itself.
 - **Indexes:** they are created at startup, and startup fails if one cannot be built, because unique indexes enforce our rules.
-- **SIGTERM or SIGINT:** the server finishes running requests and emails, closes its connections and exits. It is forced to stop after 10 seconds.
+- **SIGTERM or SIGINT:** the server ends the live connections, finishes running requests and emails, closes its connections and exits. It is forced to stop after 10 seconds.
 
 ## Logging
 
@@ -44,6 +44,10 @@ See [workspaces.md](workspaces.md). `middlewares/guards.ts` holds the two checks
 
 See [tickets.md](tickets.md).
 
+## Conversations and live updates
+
+See [conversations.md](conversations.md). The live connection shares the port of the API, at `/api/v1/socket`. `sockets/` holds the connection code, and `events/domain-events.ts` carries news from the services to it.
+
 ## Frontend
 
 See [frontend.md](frontend.md).
@@ -54,19 +58,21 @@ A module may import another module's service, never its model or repository. ESL
 
 Services must not import each other in a circle. Where two modules need each other, the records and the rules are separate files:
 
-| Records, needed by others                   | Rules, which need others             |
-| ------------------------------------------- | ------------------------------------ |
-| `memberships/membership.service.ts`         | `memberships/member.service.ts`      |
-| `organizations/organization.service.ts`     | `organizations/workspace.service.ts` |
-| `invitations/invitation-records.service.ts` | `invitations/invitation.service.ts`  |
-| `teams/team-records.service.ts`             | `teams/team.service.ts`              |
-| `customers/customer-records.service.ts`     | `customers/customer.service.ts`      |
-| `taxonomy/taxonomy-records.service.ts`      | `taxonomy/taxonomy.service.ts`       |
-| `tickets/ticket-records.service.ts`         | `tickets/ticket.service.ts`          |
+| Records, needed by others                   | Rules, which need others                |
+| ------------------------------------------- | --------------------------------------- |
+| `memberships/membership.service.ts`         | `memberships/member.service.ts`         |
+| `organizations/organization.service.ts`     | `organizations/workspace.service.ts`    |
+| `invitations/invitation-records.service.ts` | `invitations/invitation.service.ts`     |
+| `teams/team-records.service.ts`             | `teams/team.service.ts`                 |
+| `customers/customer-records.service.ts`     | `customers/customer.service.ts`         |
+| `taxonomy/taxonomy-records.service.ts`      | `taxonomy/taxonomy.service.ts`          |
+| `tickets/ticket-records.service.ts`         | `tickets/ticket.service.ts`             |
+| `conversations/message-records.service.ts`  | `conversations/conversation.service.ts` |
 
 `organizations/workspace-access.service.ts` answers one question for everyone: which workspaces can this person open?
 
 ## Known limitations
 
+- The API must run as one process, because live updates are handed out from its memory. See [decision 6](decisions/0006-live-updates.md).
 - Behind a proxy, every visitor would share the proxy's IP. Phase 11 adds the trusted client IP through `ORIGIN_SECRET`. Do not deploy publicly before that.
 - There is no worker process yet, so emails are sent by the API after it has answered. If the process dies at that moment the email is lost, and the person has to request another. The queue in Phase 7 fixes this.

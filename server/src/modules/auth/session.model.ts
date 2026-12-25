@@ -16,9 +16,15 @@ const sessionSchema = new Schema(
     // Normal ObjectIds can be predicted from another one. A stranger who guessed a session
     // ID could send a fake old token for it and log that person out, so this is random.
     _id: { type: Schema.Types.ObjectId, default: () => new Types.ObjectId(randomBytes(12)) },
-    // Customers get sessions in Phase 8.
-    principalType: { type: String, enum: ['user'], required: true },
+    // Staff log in as users. A customer belongs to one organization, so theirs names it.
+    principalType: { type: String, enum: ['user', 'customer'], required: true },
     principalId: { type: Schema.Types.ObjectId, required: true },
+    organizationId: {
+      type: Schema.Types.ObjectId,
+      required: function (this: { principalType: string }) {
+        return this.principalType === 'customer';
+      },
+    },
     // The workspace opened last in this browser. The next login starts there.
     lastOrganizationId: { type: Schema.Types.ObjectId, default: null },
     tokenHash: { type: String, required: true },

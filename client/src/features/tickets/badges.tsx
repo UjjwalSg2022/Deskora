@@ -48,3 +48,14 @@ export function PriorityLabel({ priority }: { priority: TicketPriority }) {
     </span>
   );
 }
+
+/** Messages that this person has not seen yet. Shows nothing when there are none. */
+export function UnreadBadge({ count }: { count: number }) {
+  if (count === 0) return null;
+  return (
+    <span className="bg-accent inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-xs font-semibold text-white tabular-nums">
+      {count > 99 ? '99+' : count}
+      <span className="sr-only"> unread {count === 1 ? 'message' : 'messages'}</span>
+    </span>
+  );
+}

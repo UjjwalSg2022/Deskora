@@ -9,6 +9,7 @@ import {
 } from '@deskora/shared';
 import { Types } from 'mongoose';
 import { runInTransaction } from '../../config/database';
+import { publish } from '../../events/domain-events';
 import type { RequestOrigin, TenantContext } from '../../tenancy/tenant-context';
 import { AppError } from '../../utils/app-error';
 import { isDuplicateKey } from '../../utils/mongo-errors';
@@ -53,6 +54,10 @@ const targetOf = (organization: OrganizationDocument) => ({
   id: organization.id,
   label: organization.name,
 });
+
+/** Ends every live connection. People who still have access connect again by themselves. */
+const publishAccessChange = ({ organizationId }: TenantContext) =>
+  publish('workspace.access_changed', { organizationId });
 
 async function requirePassword(userId: string, password: string): Promise<void> {
   if (!(await users.checkPasswordById(userId, password))) {
@@ -126,6 +131,7 @@ export async function update(
     const before = await repository.findById(tenant.organizationId);
     const after = await repository.updateDetails(tenant, input);
     if (!before || !after) throw notFound();
+    if (input.settings?.portalEnabled === false) publishAccessChange(tenant);
 
     const fieldsOf = ({ name, timezone, settings }: Workspace) => ({ name, timezone, ...settings });
     await audit.record(tenant, {
@@ -179,6 +185,7 @@ export async function requestDeletion(
       purgeAt,
     });
     if (!closed) throw new AppError('WORKSPACE_READ_ONLY', 'This workspace is already closed.');
+    publishAccessChange(tenant);
     await audit.record(tenant, {
       action: 'workspace.deletion_requested',
       target: targetOf(closed),
@@ -224,6 +231,10 @@ export async function transferOwnership(
     );
     if (!steppedDown) throw new AppError('FORBIDDEN', 'You no longer own this workspace.');
     await memberships.update(tenant, membershipId, { role: 'owner' });
+    publish('members.access_changed', {
+      organizationId: tenant.organizationId,
+      membershipIds: [tenant.membershipId, membershipId],
+    });
 
     const organization = await repository.findById(tenant.organizationId);
     if (!organization) throw notFound();

@@ -6,7 +6,7 @@ import { cellClass, headCellClass, rowClass, tableClass } from '../../components
 import { formatAgo, formatDateTime } from '../../utils/format';
 import { TagChip } from '../taxonomy/TagChip';
 import { useWorkspace } from '../workspace/workspace-context';
-import { PriorityLabel, StatusBadge } from './badges';
+import { PriorityLabel, StatusBadge, UnreadBadge } from './badges';
 
 export interface TicketSelection {
   ids: ReadonlySet<string>;
@@ -91,13 +91,16 @@ export function TicketRows({
                 {action ? (
                   <p className="truncate font-medium">{title}</p>
                 ) : (
-                  <Link
-                    data-ticket-link
-                    to={{ pathname: to(`tickets/${ticket.number}`), search }}
-                    className="line-clamp-2 font-medium hover:underline md:line-clamp-1"
-                  >
-                    {title}
-                  </Link>
+                  <div className="flex items-start justify-between gap-2">
+                    <Link
+                      data-ticket-link
+                      to={{ pathname: to(`tickets/${ticket.number}`), search }}
+                      className="line-clamp-2 font-medium hover:underline md:line-clamp-1"
+                    >
+                      {title}
+                    </Link>
+                    <UnreadBadge count={ticket.unreadCount} />
+                  </div>
                 )}
                 <p className="text-ink-muted mt-1 flex items-center gap-2 overflow-hidden">
                   <span className="truncate">{ticket.customer.name}</span>

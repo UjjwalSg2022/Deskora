@@ -40,6 +40,7 @@ const envSchema = z
       .string()
       .refine(isOrigin, 'Must look like https://app.example.com, no trailing slash.'),
     JWT_STAFF_SECRET: z.string().min(32, 'Must have at least 32 characters'),
+    JWT_PORTAL_SECRET: z.string().min(32, 'Must have at least 32 characters'),
     SMTP_HOST: z.string().min(1),
     SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
     SMTP_USER: z.string().optional(),
@@ -50,10 +51,18 @@ const envSchema = z
     path: ['SMTP_PASS'],
     message: 'Set SMTP_USER and SMTP_PASS together, or neither',
   })
-  .refine(
-    (env) => env.NODE_ENV !== 'production' || !env.JWT_STAFF_SECRET.startsWith(DEV_SECRET_PREFIX),
-    { path: ['JWT_STAFF_SECRET'], message: 'The example secret cannot be used in production' },
-  );
+  .refine((env) => env.JWT_STAFF_SECRET !== env.JWT_PORTAL_SECRET, {
+    path: ['JWT_PORTAL_SECRET'],
+    message: 'Must differ from JWT_STAFF_SECRET, so a customer token can never pass as staff',
+  })
+  .superRefine((env, context) => {
+    if (env.NODE_ENV !== 'production') return;
+    for (const name of ['JWT_STAFF_SECRET', 'JWT_PORTAL_SECRET'] as const) {
+      if (!env[name].startsWith(DEV_SECRET_PREFIX)) continue;
+      const message = 'The example secret cannot be used in production';
+      context.addIssue({ code: 'custom', path: [name], message });
+    }
+  });
 
 export type Env = z.infer<typeof envSchema>;
 

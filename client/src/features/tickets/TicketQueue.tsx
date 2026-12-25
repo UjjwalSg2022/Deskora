@@ -1,9 +1,10 @@
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useShortcuts } from '../../hooks/use-shortcuts';
 import { formatAgo } from '../../utils/format';
+import { usePolling } from '../live/live-context';
 import { useWorkspace } from '../workspace/workspace-context';
-import { StatusBadge } from './badges';
-import { POLLING, useListTicketsQuery } from './ticket-api';
+import { StatusBadge, UnreadBadge } from './badges';
+import { useListTicketsQuery } from './ticket-api';
 import { readFilters, toApiParams, VIEWS } from './ticket-filters';
 
 /** The list that the person came from, next to the ticket. It uses the filters in the address. */
@@ -13,7 +14,8 @@ export function TicketQueue({ current }: { current: number }) {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const filters = readFilters(params);
-  const { data } = useListTicketsQuery(toApiParams(filters), POLLING);
+  const polling = usePolling();
+  const { data } = useListTicketsQuery(toApiParams(filters), polling);
   const tickets = data?.data ?? [];
 
   const move = (step: number) => {
@@ -48,7 +50,10 @@ export function TicketQueue({ current }: { current: number }) {
                 </span>
               </span>
               <span className="my-1.5 line-clamp-2 leading-5 font-medium">{ticket.subject}</span>
-              <StatusBadge status={ticket.status} />
+              <span className="flex items-center justify-between gap-2">
+                <StatusBadge status={ticket.status} />
+                {ticket.number !== current && <UnreadBadge count={ticket.unreadCount} />}
+              </span>
             </Link>
           </li>
         ))}

@@ -1,6 +1,10 @@
 import mongoose from 'mongoose';
 import { SessionModel, type RevokedReason, type SessionDocument } from './session.model';
 
+export type Principal =
+  | { principalType: 'user'; principalId: string }
+  | { principalType: 'customer'; principalId: string; organizationId: string };
+
 const ownedBy = (userId: string) => ({ principalType: 'user' as const, principalId: userId });
 
 // trusted() tells sanitizeFilter that this operator comes from our code, not from input.
@@ -25,20 +29,21 @@ export interface NewSession {
 }
 
 export async function create(
-  userId: string,
+  principal: Principal,
   toFields: (sessionId: string) => NewSession,
 ): Promise<string> {
-  const session = new SessionModel(ownedBy(userId));
+  const session = new SessionModel(principal);
   session.set(toFields(session.id));
   await session.save();
   return session.id;
 }
 
+/** Staff only. Otherwise a customer's refresh token could be swapped for a staff token. */
 export const findActive = (id: string): Promise<SessionDocument | null> =>
-  SessionModel.findOne({ _id: id, ...active() }).exec();
+  SessionModel.findOne({ _id: id, principalType: 'user', ...active() }).exec();
 
-export async function existsActive(id: string, userId: string): Promise<boolean> {
-  return (await SessionModel.exists({ _id: id, ...ownedBy(userId), ...active() })) !== null;
+export async function existsActive(id: string, principal: Principal): Promise<boolean> {
+  return (await SessionModel.exists({ _id: id, ...principal, ...active() })) !== null;
 }
 
 export const listActive = (userId: string): Promise<SessionDocument[]> =>

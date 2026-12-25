@@ -24,6 +24,7 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { inlineSelectClass, searchClass } from '../../components/ui/control-styles';
 import { Dialog } from '../../components/ui/Dialog';
 import { SelectField, TextField } from '../../components/ui/Field';
+import { Online } from '../../components/ui/Online';
 import { Pagination } from '../../components/ui/Pagination';
 import { Pill } from '../../components/ui/Pill';
 import { SkeletonRows } from '../../components/ui/Skeleton';
@@ -181,6 +182,11 @@ function MemberList() {
                   {member.name}
                   {member.id === workspace.membershipId && (
                     <span className="text-ink-muted font-normal"> (you)</span>
+                  )}
+                  {member.presence === 'online' && (
+                    <span className="ml-2 inline-flex font-normal">
+                      <Online>Online</Online>
+                    </span>
                   )}
                 </p>
                 <p className="text-ink-muted break-all">{member.email}</p>

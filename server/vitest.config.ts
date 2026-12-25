@@ -15,6 +15,7 @@ export default defineConfig({
       ALLOWED_ORIGINS: 'http://localhost:5173',
       APP_URL: 'http://localhost:5173',
       JWT_STAFF_SECRET: 'test-secret-that-is-at-least-32-characters',
+      JWT_PORTAL_SECRET: 'portal-test-secret-of-at-least-32-characters',
       SMTP_HOST: '127.0.0.1',
       SMTP_PORT: '1025',
       MAIL_FROM: 'Deskora <no-reply@deskora.test>',

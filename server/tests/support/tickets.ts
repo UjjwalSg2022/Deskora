@@ -1,6 +1,17 @@
-import type { Category, Customer, Tag, TicketActivity, TicketDetail } from '@deskora/shared';
+import type {
+  Category,
+  Customer,
+  Message,
+  MessageType,
+  Tag,
+  TicketActivity,
+  TicketDetail,
+} from '@deskora/shared';
+import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
-import { dataOf, type Person, type useHarness } from './harness';
+import { createPortalTokens } from '../../src/modules/auth/access-token';
+import * as sessions from '../../src/modules/auth/session.service';
+import { dataOf, env, type Person, type useHarness } from './harness';
 
 /** Shortcuts for customers, categories, tags and tickets. They all go through the API. */
 export function ticketHelpers(t: ReturnType<typeof useHarness>) {
@@ -48,6 +59,26 @@ export function ticketHelpers(t: ReturnType<typeof useHarness>) {
       await t.as(person).get(`/tickets/${id}/activity?limit=50`).expect(200),
     );
 
+  const post = async (person: Person, id: string, body: string, type: MessageType = 'public') =>
+    dataOf<Message>(
+      await t
+        .as(person)
+        .post(`/tickets/${id}/messages`, { type, body, clientMessageId: randomUUID() })
+        .expect(201),
+    );
+
+  /** What the login of Phase 8 will do. No route gives out a customer token yet. */
+  async function signInCustomer(organizationId: string, customerId: string) {
+    const customer = { organizationId, customerId };
+    const client = { userAgent: undefined, ip: undefined };
+    const { sessionId, refreshToken } = await sessions.createForCustomer(customer, client);
+    const tokens = createPortalTokens(env.JWT_PORTAL_SECRET);
+    return {
+      accessToken: await tokens.sign({ ...customer, sessionId }),
+      refreshToken: refreshToken.value,
+    };
+  }
+
   /** The stored document, for fields that the API does not show. */
   const stored = async (id: string) =>
     (await mongoose.models.Ticket!.collection.findOne({ _id: new mongoose.Types.ObjectId(id) }))!;
@@ -60,6 +91,8 @@ export function ticketHelpers(t: ReturnType<typeof useHarness>) {
     getTicket,
     change,
     activityOf,
+    post,
+    signInCustomer,
     stored,
   };
 }

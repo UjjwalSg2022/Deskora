@@ -220,16 +220,19 @@ sequenceDiagram
 
 **Handshake:** the client sends the access token in the socket `auth` field. The server runs the same token, session and membership checks as HTTP. The client sends a fresh token before expiry, and the server disconnects sockets whose token has expired.
 
+**Namespaces:** staff connect to `/staff` and customers to `/portal`. They share nothing, so a room of one never reaches the other.
+
 **Rooms:** clients can ask only to open or leave a ticket. The server authorizes that and builds every room name itself.
 
 | Room | Members |
 | --- | --- |
+| `org:{id}:staff`, `org:{id}:customers` | Everyone of that kind who is connected |
 | `org:{id}:admins` | Owner and admins |
 | `org:{id}:team:{teamId}` | Agents in the team |
 | `org:{id}:member:{membershipId}` | All tabs of one staff member |
 | `org:{id}:customer:{customerId}` | All tabs of one customer |
-| `org:{id}:ticket:{ticketId}:staff` | Staff viewing the ticket; receives notes |
-| `org:{id}:ticket:{ticketId}:customer` | The ticket’s customer; never receives notes |
+| `org:{id}:ticket:{ticketId}` in `/staff` | Staff viewing the ticket; receives notes |
+| `org:{id}:ticket:{ticketId}` in `/portal` | The ticket’s customer, while viewing it; never receives notes |
 
 | Event | Direction | Sent to |
 | --- | --- | --- |
@@ -238,7 +241,7 @@ sequenceDiagram
 | `ticket.status_changed` | Server to client | Customer room, customer-safe fields only |
 | `message.created` | Server to client | Ticket staff room; customer room too if public |
 | `notification.created`, `ticket.read` | Server to client | Member or customer room |
-| `presence.changed` | Server to client | Ticket staff room and admins |
+| `presence.changed` | Server to client | For staff: all staff. For a customer: the ticket staff room |
 | `typing.changed` | Server to client | Other people in the ticket |
 | `ticket.open`, `ticket.leave` | Client to server | Joins or leaves after authorization |
 | `typing.start`, `typing.stop` | Client to server | Not stored; rate limited |

@@ -15,9 +15,9 @@ import { baseApi, unwrap } from '../../services/base-api';
 
 type InWorkspace<T = object> = T & { workspaceId: string };
 
-const memberApi = baseApi.injectEndpoints({
+export const memberApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
-    /** Owners and admins get full members. Agents get names and teams only. */
+    /** Owners and admins get full members. Agents get names, teams and presence. */
     listMembers: build.query<ApiPage<Member | MemberCard>, InWorkspace<Partial<ListMembersQuery>>>({
       query: ({ workspaceId, ...params }) => ({
         url: `/workspaces/${workspaceId}/members`,

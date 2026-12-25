@@ -13,10 +13,8 @@ import type {
   TicketSummary,
   UpdateTicketInput,
 } from '@deskora/shared';
+import type { AppDispatch, RootState } from '../../app/store';
 import { baseApi, unwrap } from '../../services/base-api';
-
-/** Until live updates arrive in Phase 6, open pages ask for news twice a minute. */
-export const POLLING = { pollingInterval: 30_000, skipPollingIfUnfocused: true };
 
 /** The query parameters of GET /tickets, as text. */
 export type TicketListParams = Record<string, string | number | undefined>;
@@ -29,7 +27,7 @@ interface ForTicket<T> {
 
 const one = (response: ApiSuccess<TicketDetail>) => unwrap(response);
 
-const ticketApi = baseApi.injectEndpoints({
+export const ticketApi = baseApi.injectEndpoints({
   endpoints: (build) => {
     /** The three ways to change one ticket differ only in their path and body. */
     const change = <Input extends object>(path: string) =>
@@ -77,7 +75,7 @@ const ticketApi = baseApi.injectEndpoints({
           if (ticket.error) return { error: ticket.error };
           return { data: unwrap(ticket.data as ApiSuccess<TicketDetail>) };
         },
-        providesTags: ['Ticket'],
+        providesTags: (_ticket, _error, number) => [{ type: 'Ticket', id: number }],
       }),
       createTicket: build.mutation<TicketDetail, CreateTicketInput>({
         query: (body) => ({ url: '/tickets', method: 'POST', body }),
@@ -110,11 +108,28 @@ const ticketApi = baseApi.injectEndpoints({
           url: `/tickets/${id}/activity`,
           params: { limit: 20, cursor: cursor ?? undefined },
         }),
-        providesTags: ['Activity'],
+        providesTags: (_pages, _error, id) => [{ type: 'Activity', id }],
       }),
     };
   },
 });
+
+/** Takes the unread mark away in every loaded list, without loading them again. */
+export const markAsRead =
+  (ticketId: string) =>
+  (dispatch: AppDispatch, getState: () => RootState): void => {
+    const lists = ticketApi.util.selectInvalidatedBy(getState(), ['TicketList']);
+    for (const { endpointName, originalArgs } of lists) {
+      if (endpointName !== 'listTickets') continue;
+      const params = originalArgs as TicketListParams;
+      dispatch(
+        ticketApi.util.updateQueryData('listTickets', params, ({ data }) => {
+          const ticket = data.find(({ id }) => id === ticketId);
+          if (ticket) ticket.unreadCount = 0;
+        }),
+      );
+    }
+  };
 
 export const {
   useListTicketsQuery,

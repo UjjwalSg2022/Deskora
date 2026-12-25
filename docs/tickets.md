@@ -80,7 +80,7 @@ It skips every workspace that already has a category, so it is safe to run again
 
 ## Known limitations
 
-- Customers cannot log in or create tickets themselves until Phase 8. There are no replies or notes until Phase 6, and no attachments until Phase 8.
+- Customers cannot log in or create tickets themselves until Phase 8. There are no attachments until Phase 8. Replies and notes are described in [conversations.md](conversations.md).
 - Resolved tickets do not close by themselves, deleted tickets are not erased, and there are no SLA times until Phase 7.
 - Search finds whole words, not parts of words: `invoice` does not find `invoices`. A list with a search and many matches is sorted in memory.
 - Anonymising does not look for personal data inside a subject, a description or the reason of a block.

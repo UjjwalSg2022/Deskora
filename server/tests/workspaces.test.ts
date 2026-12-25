@@ -551,7 +551,7 @@ describe('members', () => {
     }
   });
 
-  it('show agents names and teams only, with no way around it', async () => {
+  it('show agents names, teams and presence only, with no way around it', async () => {
     const acme = await t.createWorld();
     const agent = await t.join(acme, 'agent');
     const suspended = await t.join(acme, 'agent');
@@ -559,7 +559,9 @@ describe('members', () => {
 
     const { data } = await listMembers(agent);
     expect(data).toHaveLength(2);
-    for (const member of data) expect(Object.keys(member).sort()).toEqual(['id', 'name', 'teams']);
+    for (const member of data) {
+      expect(Object.keys(member).sort()).toEqual(['id', 'name', 'presence', 'teams']);
+    }
     await t
       .as(agent)
       .get(`${memberPath(acme)}?role=owner`)

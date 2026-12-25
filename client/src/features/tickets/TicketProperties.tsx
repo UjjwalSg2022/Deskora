@@ -71,7 +71,12 @@ export function TicketProperties({ ticket }: { ticket: TicketDetail }) {
         (value) => save(assign({ ...target, input: { version, assignedAgentId: value || null } })),
         <>
           <option value="">Nobody</option>
-          {optionsOf(assignees)}
+          {assignees.map(({ id, name, presence }) => (
+            <option key={id} value={id}>
+              {name}
+              {presence === 'online' && ' (online)'}
+            </option>
+          ))}
         </>,
       )}
       {select(

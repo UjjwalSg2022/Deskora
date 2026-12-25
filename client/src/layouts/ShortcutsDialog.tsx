@@ -5,6 +5,8 @@ const SHORTCUTS = [
   ['j', 'Next ticket'],
   ['k', 'Previous ticket'],
   ['a', 'Assign the open ticket to me'],
+  ['r', 'Reply to the customer'],
+  ['n', 'Write an internal note'],
   ['/', 'Search tickets'],
   ['?', 'Show this list'],
 ] as const;

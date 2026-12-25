@@ -4,6 +4,7 @@ import {
   type ApiErrorDetail,
   type CurrentUser,
   type ErrorCode,
+  type Message,
   type Role,
   type TicketDetail,
   type WorkspaceSummary,
@@ -24,6 +25,9 @@ export const url = (path: string) => `*/api/v1${path}`;
 export const ok = (data: unknown, meta?: object) => HttpResponse.json({ data, meta });
 export const page = (data: unknown[]) =>
   ok(data, { page: 1, limit: 25, total: data.length, totalPages: data.length ? 1 : 0 });
+/** Newest first, like the API. */
+export const messagePage = (messages: Message[], nextCursor: string | null = null) =>
+  ok(messages, { nextCursor, hasMore: nextCursor !== null });
 export const fail = (
   status: number,
   code: ErrorCode,
@@ -32,8 +36,8 @@ export const fail = (
 ) => HttpResponse.json({ error: { code, message, details, requestId: 'req_1' } }, { status });
 
 /** Only the part in the middle is ever read by the browser. */
-export const tokenFor = (userId: string, note = '') =>
-  `h.${btoa(JSON.stringify({ sub: userId, note }))}.s`;
+export const tokenFor = (userId: string, claims: object = {}) =>
+  `h.${btoa(JSON.stringify({ sub: userId, ...claims }))}.s`;
 
 export const ASHA = { id: idOf(1), name: 'Asha Rao', email: 'asha@example.com', timezone: null };
 export const MY_MEMBERSHIP = idOf(11);
@@ -73,6 +77,8 @@ export const ticket = (changes: Partial<TicketDetail> = {}): TicketDetail => {
     channel: 'staff',
     createdAt: '2026-12-24T08:00:00.000Z',
     updatedAt: '2026-12-24T08:00:00.000Z',
+    lastMessageAt: null,
+    unreadCount: 0,
     deletedAt: null,
     resolvedAt: null,
     closedAt: null,
@@ -84,6 +90,21 @@ export const ticket = (changes: Partial<TicketDetail> = {}): TicketDetail => {
   return {
     ...base,
     allowedTransitions: allowedTransitions(base.status, base.assignee !== null),
+  };
+};
+
+let messageCounter = 0;
+export const message = (changes: Partial<Message> = {}): Message => {
+  messageCounter += 1;
+  return {
+    id: idOf(10_000 + messageCounter),
+    ticketId: idOf(41),
+    type: 'public',
+    author: { kind: 'customer', id: idOf(51), name: 'Tom Becker' },
+    body: `Message ${messageCounter}`,
+    clientMessageId: `client-${messageCounter}`,
+    createdAt: new Date(Date.UTC(2026, 11, 24, 9, messageCounter)).toISOString(),
+    ...changes,
   };
 };
 
@@ -117,6 +138,8 @@ export function signIn(current: CurrentUser = me()): void {
     http.get(url('/tags'), () => ok([])),
     http.get(url('/categories'), () => ok([])),
     http.get(url('/workspaces/:id/members'), () => page([])),
+    http.get(url('/tickets/:id/messages'), () => messagePage([])),
+    http.post(url('/tickets/:id/read'), () => new HttpResponse(null, { status: 204 })),
     http.get(url('/tickets/:id/activity'), () => ok([], { nextCursor: null, hasMore: false })),
   );
 }

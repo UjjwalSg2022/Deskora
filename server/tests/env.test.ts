@@ -8,6 +8,7 @@ const valid = {
   REDIS_URL: 'redis://127.0.0.1:6379',
   APP_URL: 'https://app.deskora.test',
   JWT_STAFF_SECRET: 'a-secret-that-is-at-least-32-characters',
+  JWT_PORTAL_SECRET: 'another-secret-of-at-least-32-characters',
   SMTP_HOST: 'smtp.example.com',
   MAIL_FROM: 'no-reply@deskora.test',
 };
@@ -47,6 +48,12 @@ describe('parseEnv', () => {
     const example = { ...valid, JWT_STAFF_SECRET: 'dev-only-secret-never-use-this-in-production' };
     expect(() => parseEnv(example)).toThrow(/JWT_STAFF_SECRET/);
     expect(() => parseEnv({ ...example, NODE_ENV: 'development' })).not.toThrow();
+  });
+
+  it('refuses one secret for both staff and customers', () => {
+    expect(() => parseEnv({ ...valid, JWT_PORTAL_SECRET: valid.JWT_STAFF_SECRET })).toThrow(
+      /JWT_PORTAL_SECRET/,
+    );
   });
 
   it('needs the SMTP user and password together', () => {

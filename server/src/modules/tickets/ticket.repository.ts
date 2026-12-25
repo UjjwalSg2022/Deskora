@@ -11,6 +11,7 @@ import type { Actor } from '../../tenancy/history-fields';
 import { anyId, anyOf, scoped, toId } from '../../tenancy/scoped';
 import type { TenantContext, TenantScope } from '../../tenancy/tenant-context';
 import type { Change } from '../../utils/changes';
+import { olderThan, type Position } from '../../utils/cursor';
 import { isDuplicateKey } from '../../utils/mongo-errors';
 import { CounterModel } from './counter.model';
 import { TicketActivityModel, type TicketActivityDocument } from './ticket-activity.model';
@@ -81,11 +82,28 @@ export const findDeletedOrNot = (tenant: TenantContext, id: string) =>
     .findOne({ _id: toId(id), ...visibleTo(tenant) })
     .exec() as Promise<TicketDocument | null>;
 
+/** For the customer themselves. */
+export const findOwn = (tenant: TenantScope, id: string, customerId: string) =>
+  tickets(tenant)
+    .findOne({ _id: toId(id), deletedAt: null, customerId: toId(customerId) })
+    .exec() as Promise<TicketDocument | null>;
+
+export type TicketChanges = Partial<
+  Record<keyof TicketFields | 'metrics.resolutionMinutes' | 'metrics.firstResponseMinutes', unknown>
+>;
+
+/**
+ * Notes that a message arrived. The version stays, so a reply never blocks someone who is
+ * editing the ticket. Inside a transaction, two messages for one ticket wait for each other.
+ */
+export const touch = (tenant: TenantScope, ticketId: string, changes: TicketChanges) =>
+  tickets(tenant).updateOne({ _id: toId(ticketId) }, { $set: changes }) as Promise<TicketDocument>;
+
 /** Saves only if nobody changed the ticket since it was read, and raises the version. */
 export const update = (
   tenant: TenantScope,
   { id, version }: { id: string; version: number },
-  changes: Partial<Record<keyof TicketFields | 'metrics.resolutionMinutes', unknown>>,
+  changes: TicketChanges,
 ) =>
   tickets(tenant).updateOne(
     { _id: toId(id), version },
@@ -177,6 +195,12 @@ export const existsForCustomer = async (tenant: TenantContext, customerId: strin
     customerId: toId(customerId),
   })) > 0;
 
+export const findByIds = (tenant: TenantScope, ids: string[]) =>
+  tickets(tenant)
+    .find({ _id: anyId(ids) })
+    .select('-description')
+    .exec() as unknown as Promise<TicketDocument[]>;
+
 /** Not a change by a person, so neither the version nor the time of the last change moves. */
 export const pullTag = (tenant: TenantScope, tagId: string) =>
   tickets(tenant).updateMany(
@@ -196,8 +220,8 @@ export const listUnresolved = (
       ...(filter.assignedAgentId && { assignedAgentId: toId(filter.assignedAgentId) }),
       ...(filter.assignedTeamId && { assignedTeamId: toId(filter.assignedTeamId) }),
     })
-    .select('status assignedAgentId assignedTeamId')
-    .exec();
+    .select('-description')
+    .exec() as unknown as Promise<TicketDocument[]>;
 
 /** Takes tickets from their agent. Nobody works on them now, so In Progress becomes Open. */
 export async function unassign(tenant: TenantScope, ids: string[]): Promise<void> {
@@ -225,26 +249,16 @@ export interface NewActivity {
 export const addActivities = (tenant: TenantScope, list: NewActivity[]) =>
   activities(tenant).createMany(list as never[]);
 
-export interface ActivityPosition {
-  createdAt: Date;
-  id: string;
-}
-
 /** Newest first, starting after the given entry. */
 export const listActivities = (
   tenant: TenantScope,
   ticketId: string,
-  { after, limit }: { after?: ActivityPosition; limit: number },
+  { after, limit }: { after?: Position; limit: number },
 ) =>
   activities(tenant)
     .find({
       ticketId: toId(ticketId),
-      ...(after && {
-        $or: [
-          { createdAt: mongoose.trusted({ $lt: after.createdAt }) },
-          { createdAt: after.createdAt, _id: mongoose.trusted({ $lt: toId(after.id) }) },
-        ],
-      }),
+      ...(after && olderThan(after)),
     })
     .sort({ createdAt: -1, _id: -1 })
     .limit(limit)

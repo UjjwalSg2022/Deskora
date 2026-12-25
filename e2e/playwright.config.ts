@@ -28,6 +28,7 @@ export default defineConfig({
         MONGODB_URI,
         REDIS_URL,
         JWT_STAFF_SECRET: 'e2e-only-secret-that-is-long-enough',
+        JWT_PORTAL_SECRET: 'e2e-only-portal-secret-that-is-long-enough',
         SMTP_HOST: '127.0.0.1',
         SMTP_PORT: '1025',
         MAIL_FROM: 'Deskora <no-reply@deskora.test>',

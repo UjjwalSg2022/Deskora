@@ -1,6 +1,7 @@
 import type { CreateTeamInput, TeamDetail, TeamSummary, UpdateTeamInput } from '@deskora/shared';
 import { Types } from 'mongoose';
 import { runInTransaction } from '../../config/database';
+import { publish } from '../../events/domain-events';
 import type { TenantContext, TenantScope } from '../../tenancy/tenant-context';
 import { AppError } from '../../utils/app-error';
 import { isDuplicateKey } from '../../utils/mongo-errors';
@@ -90,6 +91,7 @@ export async function create(
       await requireMembers(tenant, membershipIds);
       const created = await repository.create(tenant, { _id, ...fields, leadMembershipId });
       await memberships.addTeam(tenant, membershipIds, created.id);
+      publishAccessChange(tenant, membershipIds);
       await audit.record(tenant, {
         action: 'team.created',
         target: { type: 'team', id: created.id, label: created.name },
@@ -127,6 +129,10 @@ export async function update(
   return toDetail(tenant, team);
 }
 
+/** Their live connections follow the tickets of their teams, so they have to start again. */
+const publishAccessChange = ({ organizationId }: TenantContext, membershipIds: string[]) =>
+  publish('members.access_changed', { organizationId, membershipIds });
+
 const isOnlyTeam = (member: memberships.MembershipDocument) =>
   member.role === 'agent' && member.teamIds.length === 1;
 
@@ -159,6 +165,7 @@ export async function setMembers(
     }
 
     if (leavingIds.length + joiningIds.length === 0) return;
+    publishAccessChange(tenant, [...leavingIds, ...joiningIds]);
     await audit.record(tenant, {
       action: 'team.members_changed',
       target: { type: 'team', id, label: team.name },
@@ -184,11 +191,9 @@ export async function archive(
     await requireTeams(tenant, [heirId], 'moveTicketsToTeamId');
     const members = await memberships.listMembers(tenant, { teamId: id });
     if (members.some(isOnlyTeam)) throw agentNeedsTeam();
-    await memberships.removeTeam(
-      tenant,
-      members.map((member) => member.id),
-      id,
-    );
+    const memberIds = members.map((member) => member.id);
+    await memberships.removeTeam(tenant, memberIds, id);
+    publishAccessChange(tenant, memberIds);
     const staff = await memberships.listMembers(tenant, { status: 'active' });
     const canKeep = staff
       .filter((member) => member.role !== 'agent' || member.teamIds.map(String).includes(heirId))

@@ -1,6 +1,7 @@
 import { configureStore, isRejectedWithValue, type Middleware } from '@reduxjs/toolkit';
 import { setupListeners } from '@reduxjs/toolkit/query';
 import { sessionReducer, type SessionState } from '../features/auth/session-slice';
+import { draftReducer } from '../features/conversations/draft-slice';
 import { baseApi } from '../services/base-api';
 import { hasCode } from '../services/api-error';
 import { toastReducer } from '../components/ui/toast-slice';
@@ -34,6 +35,7 @@ export function createStore() {
     reducer: {
       [baseApi.reducerPath]: baseApi.reducer,
       session: sessionReducer,
+      drafts: draftReducer,
       toasts: toastReducer,
     },
     middleware: (getDefault) =>

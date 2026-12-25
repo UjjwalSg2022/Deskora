@@ -313,7 +313,7 @@ describe('the lifecycle', () => {
     const saved = await h.stored(id);
     expect(String(saved.resolvedAgentId)).toBe(agent.id);
     expect(String(saved.resolvedTeamId)).toBe(team.id);
-    expect(saved.metrics).toEqual({ resolutionMinutes: 2 });
+    expect(saved.metrics).toEqual({ firstResponseMinutes: null, resolutionMinutes: 2 });
     const closes = (saved.autoCloseAt as Date).getTime() - (saved.resolvedAt as Date).getTime();
     expect(closes).toBe(3 * DAY);
 
