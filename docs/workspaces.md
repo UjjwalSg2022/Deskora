@@ -51,7 +51,7 @@ Two queries must work without knowing the organization first: listing your own m
 - **The same answer for "not yours" and "does not exist".** Otherwise IDs could be tested to learn about other companies.
 - **Agents see names and teams of colleagues only.** They cannot filter by role or status, or search by email, because the filter would reveal what the list hides.
 - **Every agent has a team.** The API refuses to take away the last one, even when two requests remove two teams at the same moment.
-- **Changes and their audit entries are saved together.** `audit.record()` runs in the same transaction. There is no code to edit or delete an entry. The screen to read them comes in Phase 9.
+- **Changes and their audit entries are saved together.** `audit.record()` runs in the same transaction. There is no code to edit or delete an entry. The owner reads them under Settings, see [analytics.md](analytics.md).
 - **Deletion is final after 30 days.** Until then the owner can restore the workspace. Then a daily job erases all its data, see [background-jobs.md](background-jobs.md).
 - **The workspace name appears in emails to strangers.** So it cannot contain a web address, it is escaped, and invitations are limited to 50 a day per workspace.
 

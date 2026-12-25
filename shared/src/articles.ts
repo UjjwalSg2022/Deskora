@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { hasChanges, NO_CHANGES, objectId, pageLimit, pageNumber } from './fields';
+import { cursorLimit, hasChanges, NO_CHANGES, objectId, pageLimit, pageNumber } from './fields';
 
 export const ARTICLE_STATUSES = ['draft', 'published'] as const;
 export type ArticleStatus = (typeof ARTICLE_STATUSES)[number];
@@ -70,12 +70,18 @@ export const articleFeedbackSchema = z.strictObject({
   comment: z.string().trim().max(500, 'Enter at most 500 characters.').optional(),
 });
 
+export const listArticleCommentsSchema = z.strictObject({
+  cursor: z.string().max(200).optional(),
+  limit: cursorLimit,
+});
+
 export type ListArticlesQuery = z.infer<typeof listArticlesSchema>;
 export type CreateArticleInput = z.infer<typeof createArticleSchema>;
 export type UpdateArticleInput = z.infer<typeof updateArticleSchema>;
 export type CreateArticleCategoryInput = z.infer<typeof createArticleCategorySchema>;
 export type UpdateArticleCategoryInput = z.infer<typeof updateArticleCategorySchema>;
 export type ListHelpArticlesQuery = z.infer<typeof listHelpArticlesSchema>;
+export type ListArticleCommentsQuery = z.infer<typeof listArticleCommentsSchema>;
 export type ArticleFeedbackInput = z.infer<typeof articleFeedbackSchema>;
 
 export interface ArticleCategory {
@@ -102,6 +108,13 @@ export interface ArticleSummary {
 }
 export interface Article extends ArticleSummary {
   body: string;
+}
+
+/** What a reader missed in an article that did not help. Nobody learns who wrote it. */
+export interface ArticleComment {
+  id: string;
+  comment: string;
+  createdAt: string;
 }
 
 /** What anybody sees in the help center. */

@@ -37,6 +37,11 @@
   --color-tag-blue: #2f74d0;
   --color-tag-violet: #7a5ae0;
 
+  /* Charts. Checked for colour blindness: change them together. */
+  --color-chart-1: #5145cd;
+  --color-chart-2: #0b8f78;
+  --color-chart-missed: #c23a3a;
+
   --radius-control: 6px;
   --radius-card: 10px;
   --shadow-overlay: 0 12px 32px -8px rgb(23 26 33 / 0.22), 0 2px 6px rgb(23 26 33 / 0.08);

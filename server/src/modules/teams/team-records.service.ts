@@ -39,5 +39,8 @@ export async function listRefs(tenant: TenantScope): Promise<Map<string, TeamRef
   return new Map(teams.map((team) => [team.id, { id: team.id, name: team.name }]));
 }
 
+/** Archived ones too, because reports of the past still name them. */
+export const listAll = (tenant: TenantScope) => repository.list(tenant, { includeArchived: true });
+
 export const createDefault = (tenant: TenantScope, _id: Types.ObjectId) =>
   repository.create(tenant, { _id, name: DEFAULT_TEAM_NAME });

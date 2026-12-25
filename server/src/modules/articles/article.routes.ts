@@ -1,6 +1,7 @@
 import {
   createArticleCategorySchema,
   createArticleSchema,
+  listArticleCommentsSchema,
   listArticlesSchema,
   updateArticleCategorySchema,
   updateArticleSchema,
@@ -50,6 +51,11 @@ const remove: RequestHandler<Params> = async (req, res) => {
   res.status(204).end();
 };
 
+const listComments: RequestHandler<Params> = async (req, res) => {
+  const query = parseInput(listArticleCommentsSchema, req.query);
+  res.json(await articles.listComments(tenantOf(req), pathId(req.params.articleId), query));
+};
+
 /** Mounted at /articles. */
 export function articleRoutes({ guards: { inWorkspace } }: { guards: Guards }): Router {
   const router = Router();
@@ -57,6 +63,7 @@ export function articleRoutes({ guards: { inWorkspace } }: { guards: Guards }): 
   const manage = inWorkspace('articles.manage');
   router.get('/', read, list);
   router.get('/:articleId', read, get);
+  router.get('/:articleId/comments', manage, listComments);
   // An article can be larger than the 100 KB that other requests may have: see app.ts.
   router.post('/', manage, validateBody(createArticleSchema), create);
   router.patch('/:articleId', manage, validateBody(updateArticleSchema), update);

@@ -11,7 +11,7 @@ Deskora will be a modular monolith with a React client, an Express API, a backgr
 | 3. Permissions | Who may do what, on which records? |
 | 4. Architecture | How do requests, sockets, jobs and files work? |
 | 5. Database | What is stored, how is it linked and indexed? |
-| 6. API | What are the 132 endpoints and their rules? |
+| 6. API | What are the 133 endpoints and their rules? |
 | 7. Delivery plan | In what order do we build, test, secure and deploy? |
 
 ## Main decisions

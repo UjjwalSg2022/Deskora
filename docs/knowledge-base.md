@@ -19,7 +19,7 @@ For everyone who may not read it, the answer is 404. So nobody can find out whic
 - **The text is Markdown.** HTML in it is shown as text and never run. Pictures work only from `https` addresses. Messages use the same renderer, but there a picture is only a link.
 - **Categories** are the subjects on the start page. One with articles in it cannot be deleted.
 - **Search** finds whole words in the title and the text, best match first, and only in this workspace.
-- **Votes:** one for each visitor, remembered with a random cookie. A second vote replaces the first. The list of articles shows "3 of 4" and the number of views.
+- **Votes:** one for each visitor, remembered with a random cookie. A second vote replaces the first. The list of articles shows "3 of 4" and the number of views. What people wrote with a "No" is below the article, for owners and admins, without a name.
 
 ## Where the code is
 
@@ -30,5 +30,4 @@ For everyone who may not read it, the answer is 404. So nobody can find out whic
 - `invoice` does not find `invoices`, because the search looks for whole words.
 - Renaming a category changes its address. An old link to it shows an empty list.
 - Two people who edit one article at the same time do not notice each other. The last one who saves wins.
-- The comments of a "No" are stored, but the screen for them comes with the reports.
 - Every visit counts as a view, also a reload. There are no versions and no translations, as planned.

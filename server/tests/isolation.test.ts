@@ -74,6 +74,17 @@ interface TenantRoute {
 
 const SPY_MESSAGE = { body: 'Spy', clientMessageId: '3f0c8f5e-6d8b-4a51-9f0e-0d6c1a2b3c4d' };
 
+const REPORT_PERMISSIONS: Record<string, Permission> = {
+  teams: 'analytics.team',
+  me: 'analytics.self',
+};
+/** Wide enough to hold the tickets of both organizations in every timezone. */
+function thisWeek(): string {
+  const day = (offset: number) =>
+    new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  return `from=${day(-3)}&to=${day(3)}`;
+}
+
 const TENANT_ROUTES: Record<string, TenantRoute> = {
   'GET /workspaces/:workspaceId': {
     permission: 'org.read',
@@ -421,6 +432,11 @@ const TENANT_ROUTES: Record<string, TenantRoute> = {
       { title: `${MARK} article`, body: 'Mine', categoryId: b.articleCategoryId },
     ],
   },
+  'GET /articles/:articleId/comments': {
+    permission: 'articles.manage',
+    attacks: () => [[`/articles/${a.articleId}/comments`]],
+    own: () => [`/articles/${b.articleId}/comments`],
+  },
   'GET /articles/:articleId': {
     permission: 'articles.read',
     attacks: () => [[`/articles/${a.articleId}`]],
@@ -461,6 +477,18 @@ const TENANT_ROUTES: Record<string, TenantRoute> = {
     permission: 'articles.manage',
     attacks: () => [[`/article-categories/${a.articleCategoryId}`]],
   },
+  ...Object.fromEntries(
+    (['overview', 'tickets', 'agents', 'teams', 'sla', 'csat', 'me'] as const).map((name) => {
+      const path = `/analytics/${name}?${thisWeek()}`;
+      const route: TenantRoute = {
+        permission: REPORT_PERMISSIONS[name] ?? 'analytics.org',
+        attacks: () => [[`${path}&teamId=${a.teamId}`]],
+        own: () => [path],
+      };
+      return [`GET /analytics/${name}`, route];
+    }),
+  ),
+  'GET /audit-logs': { permission: 'audit.read', own: () => ['/audit-logs?limit=100'] },
 };
 
 const SPY_TICKET = { subject: 'Portal', description: 'Portal' };

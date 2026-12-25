@@ -1,8 +1,10 @@
 import type {
+  ApiCursorPage,
   ApiPage,
   ApiSuccess,
   Article,
   ArticleCategory,
+  ArticleComment,
   ArticleSummary,
   CreateArticleCategoryInput,
   CreateArticleInput,
@@ -24,6 +26,17 @@ const articleApi = baseApi.injectEndpoints({
       query: (id) => `/articles/${id}`,
       transformResponse: one,
       providesTags: ['Article'],
+    }),
+    /** Newest first. */
+    listArticleComments: build.infiniteQuery<ApiCursorPage<ArticleComment>, string, string | null>({
+      infiniteQueryOptions: {
+        initialPageParam: null,
+        getNextPageParam: ({ meta }) => meta.nextCursor ?? undefined,
+      },
+      query: ({ queryArg: id, pageParam: cursor }) => ({
+        url: `/articles/${id}/comments`,
+        params: { cursor: cursor ?? undefined },
+      }),
     }),
     createArticle: build.mutation<Article, CreateArticleInput>({
       query: (body) => ({ url: '/articles', method: 'POST', body }),
@@ -71,6 +84,7 @@ const articleApi = baseApi.injectEndpoints({
 export const {
   useListArticlesQuery,
   useGetArticleQuery,
+  useListArticleCommentsInfiniteQuery,
   useCreateArticleMutation,
   useUpdateArticleMutation,
   useSetPublishedMutation,

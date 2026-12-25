@@ -54,7 +54,7 @@ An email names the ticket and links to it. It never contains the message. Custom
 
 ## Rating
 
-A customer can rate a ticket from 1 to 5 once, when it is resolved or closed. The rating is final. It is stored with the agent and the team of that moment, for the reports of Phase 9, and the team sees it on the ticket and in the history.
+A customer can rate a ticket from 1 to 5 once, when it is resolved or closed. The rating is final. It is stored with the agent and the team of that moment, for the [reports](analytics.md), and the team sees it on the ticket and in the history.
 
 ## Opening and closing the portal
 

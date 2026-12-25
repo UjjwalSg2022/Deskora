@@ -133,6 +133,45 @@ export const routes: RouteObject[] = [
                   ),
               },
               {
+                path: 'reports',
+                lazy: async () => page((await import('../layouts/ReportsLayout')).ReportsLayout),
+                children: [
+                  {
+                    path: 'overview',
+                    lazy: async () =>
+                      page((await import('../features/reports/OverviewReport')).OverviewReport),
+                  },
+                  {
+                    path: 'tickets',
+                    lazy: async () =>
+                      page((await import('../features/reports/TicketsReport')).TicketsReport),
+                  },
+                  {
+                    path: 'agents',
+                    lazy: async () =>
+                      page((await import('../features/reports/AgentsReport')).AgentsReport),
+                  },
+                  {
+                    path: 'teams',
+                    lazy: async () =>
+                      page((await import('../features/reports/TeamsReport')).TeamsReport),
+                  },
+                  {
+                    path: 'sla',
+                    lazy: async () =>
+                      page((await import('../features/reports/SlaReport')).SlaReport),
+                  },
+                  {
+                    path: 'satisfaction',
+                    lazy: async () =>
+                      page(
+                        (await import('../features/reports/SatisfactionReport')).SatisfactionReport,
+                      ),
+                  },
+                  { path: '*', element: null },
+                ],
+              },
+              {
                 path: 'account',
                 lazy: async () =>
                   page((await import('../features/account/AccountPage')).AccountPage),
@@ -171,6 +210,11 @@ export const routes: RouteObject[] = [
                   {
                     path: 'sla',
                     lazy: async () => page((await import('../features/sla/SlaPage')).SlaPage),
+                  },
+                  {
+                    path: 'audit-log',
+                    lazy: async () =>
+                      page((await import('../features/audit-log/AuditLogPage')).AuditLogPage),
                   },
                 ],
               },

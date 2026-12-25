@@ -1,13 +1,16 @@
 /** Writing the help center. What visitors do is in help-center.service.ts. */
 import {
   hasPermission,
+  type ApiCursorPage,
   type ApiPage,
   type Article,
   type ArticleCategory,
+  type ArticleComment,
   type ArticleStatus,
   type ArticleSummary,
   type CreateArticleCategoryInput,
   type CreateArticleInput,
+  type ListArticleCommentsQuery,
   type ListArticlesQuery,
   type UpdateArticleCategoryInput,
   type UpdateArticleInput,
@@ -16,6 +19,7 @@ import { runInTransaction } from '../../config/database';
 import { toId } from '../../tenancy/scoped';
 import type { TenantContext, TenantScope } from '../../tenancy/tenant-context';
 import { AppError } from '../../utils/app-error';
+import { decodeCursor, toCursorPage } from '../../utils/cursor';
 import { isDuplicateKey } from '../../utils/mongo-errors';
 import { toSlug } from '../../utils/slug';
 import * as audit from '../audit-logs/audit-log.service';
@@ -183,6 +187,25 @@ export const remove = (tenant: TenantContext, id: string): Promise<void> =>
     if (!article || !(await repository.deleteArticle(tenant, id))) throw noArticle();
     await audit.record(tenant, { action: 'article.deleted', target: targetOf(article) });
   });
+
+export async function listComments(
+  tenant: TenantContext,
+  id: string,
+  { cursor, limit }: ListArticleCommentsQuery,
+): Promise<ApiCursorPage<ArticleComment>> {
+  if (!(await repository.findArticle(tenant, id))) throw noArticle();
+  const found = await repository.listComments(tenant, id, {
+    ...(cursor && { after: decodeCursor(cursor) }),
+    limit: limit + 1,
+  });
+  const { items, meta } = toCursorPage(found, limit);
+  const data = items.map((item) => ({
+    id: item.id,
+    comment: item.comment ?? '',
+    createdAt: item.createdAt.toISOString(),
+  }));
+  return { data, meta };
+}
 
 // --- Categories ---
 

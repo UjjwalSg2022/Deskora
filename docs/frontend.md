@@ -1,17 +1,17 @@
 # Frontend
 
-The React app in `client/`. It covers sign-up and login, workspaces, members, teams, categories, tags, customers, tickets with their conversation and deadlines, SLA policies, business hours, notifications, articles, a first dashboard, and the [customer portal](portal.md).
+The React app in `client/`. It covers sign-up and login, workspaces, members, teams, categories, tags, customers, tickets with their conversation and deadlines, SLA policies, business hours, notifications, articles, a dashboard, [reports](analytics.md), the audit log, and the [customer portal](portal.md).
 
 ## Structure
 
-| Folder               | Holds                                                                                                                                           |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app/`               | Routes, the store, and the providers around every page                                                                                          |
-| `features/`          | One folder for each subject, with its pages, its parts and its API calls (`ticket-api.ts`)                                                      |
-| `layouts/`           | The frame around pages: `AuthLayout` for login, `StaffLayout` with the navigation, `SettingsLayout` with its tabs, `PortalLayout` for customers |
-| `components/ui/`     | Buttons, fields, dialogs, menus. They know nothing about Deskora's data                                                                         |
-| `components/shared/` | Page frames, forms, and the loading, empty and error states                                                                                     |
-| `services/`          | The one place that talks to the API                                                                                                             |
+| Folder               | Holds                                                                                                                                                                 |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/`               | Routes, the store, and the providers around every page                                                                                                                |
+| `features/`          | One folder for each subject, with its pages, its parts and its API calls (`ticket-api.ts`)                                                                            |
+| `layouts/`           | The frame around pages: `AuthLayout` for login, `StaffLayout` with the navigation, `SettingsLayout` and `ReportsLayout` with their tabs, `PortalLayout` for customers |
+| `components/ui/`     | Buttons, fields, dialogs, menus. They know nothing about Deskora's data                                                                                               |
+| `components/shared/` | Page frames, forms, and the loading, empty and error states                                                                                                           |
+| `services/`          | The one place that talks to the API                                                                                                                                   |
 
 Pages load when someone opens them. Colours, shadows and corner sizes are CSS variables in `index.css`.
 
@@ -23,6 +23,7 @@ Pages load when someone opens them. Colours, shadows and corner sizes are CSS va
 | Access token                 | `session` slice, in memory only                 | Never in `localStorage`, where any script could read it        |
 | Refresh token                | HTTP-only cookie                                | JavaScript cannot read it at all                               |
 | Workspace and ticket filters | The address, such as `?view=mine&priority=high` | Reload, back button and shared links work                      |
+| Period and team of a report  | The address, such as `?period=7d`               | The same, and they stay from one report to the next            |
 | Unfinished messages          | `drafts` slice, in memory only                  | A look at another ticket does not lose them                    |
 | The live connection          | `features/live/`, one for each tab              | See [conversations.md](conversations.md)                       |
 | What someone types           | React Hook Form, with the schemas of `shared/`  | The same rules and messages as the API                         |

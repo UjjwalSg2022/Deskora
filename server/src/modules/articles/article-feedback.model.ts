@@ -1,4 +1,4 @@
-import { model, Schema } from 'mongoose';
+import { model, Schema, type HydratedDocument, type InferSchemaType } from 'mongoose';
 import { tenantField, tenantGuard } from '../../tenancy/tenant-guard';
 
 const articleFeedbackSchema = new Schema(
@@ -14,8 +14,12 @@ const articleFeedbackSchema = new Schema(
 );
 
 articleFeedbackSchema.index({ organizationId: 1, articleId: 1, voterKey: 1 }, { unique: true });
+articleFeedbackSchema.index({ organizationId: 1, articleId: 1, createdAt: 1 });
 articleFeedbackSchema.plugin(tenantGuard);
 
+export type ArticleFeedbackDocument = HydratedDocument<
+  InferSchemaType<typeof articleFeedbackSchema>
+> & { createdAt: Date };
 export const ArticleFeedbackModel = model(
   'ArticleFeedback',
   articleFeedbackSchema,
