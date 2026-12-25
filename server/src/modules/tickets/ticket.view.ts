@@ -1,20 +1,20 @@
 import {
   allowedTransitions,
-  type PersonRef,
   type SlaClock,
   type TicketDetail,
   type TicketSla,
   type TicketSummary,
 } from '@deskora/shared';
 import { staffActor } from '../../tenancy/history-fields';
-import type { TenantContext, TenantScope } from '../../tenancy/tenant-context';
+import type { TenantContext } from '../../tenancy/tenant-context';
+import * as attachments from '../attachments/attachment-records.service';
 import * as messages from '../conversations/message-records.service';
 import * as customers from '../customers/customer-records.service';
-import * as memberships from '../memberships/membership.service';
 import * as taxonomy from '../taxonomy/taxonomy-records.service';
 import * as teams from '../teams/team-records.service';
-import * as users from '../users/user.service';
 import type { StoredClock } from '../sla/sla-clock';
+import { findRating } from './portal-ticket.view';
+import { findStaffNames } from './staff-names';
 import type { TicketDocument } from './ticket.model';
 import { slaOf } from './ticket-writer';
 
@@ -24,21 +24,6 @@ const unique = (ids: ({ toString(): string } | null | undefined)[]) => [
 
 const byId = <T extends { id: string }>(items: T[]) =>
   new Map(items.map((item) => [item.id, item]));
-
-/** Names of staff members, also of those who left. */
-export async function findStaffNames(
-  tenant: TenantScope,
-  membershipIds: string[],
-): Promise<Map<string, PersonRef>> {
-  const found = await memberships.findByIds(tenant, membershipIds);
-  const names = await users.findNames(found.map((member) => member.userId.toString()));
-  return byId(
-    found.map((member) => ({
-      id: member.id,
-      name: names.get(member.userId.toString()) ?? 'Unknown',
-    })),
-  );
-}
 
 /** Loads everything that a list of tickets refers to, with one query for each collection. */
 async function loadReferences(tenant: TenantContext, tickets: TicketDocument[]) {
@@ -134,7 +119,11 @@ export async function toDetail(
   tenant: TenantContext,
   ticket: TicketDocument,
 ): Promise<TicketDetail> {
-  const references = await loadReferences(tenant, [ticket]);
+  const [references, files, rating] = await Promise.all([
+    loadReferences(tenant, [ticket]),
+    attachments.findOfDescription(tenant, ticket.id),
+    findRating(tenant, ticket.id),
+  ]);
   const summary = toSummary(ticket, references);
   const customer = references.customers.get(summary.customer.id);
   return {
@@ -146,6 +135,8 @@ export async function toDetail(
       company: customer?.company ?? null,
     },
     channel: ticket.channel,
+    attachments: files,
+    rating,
     resolvedAt: ticket.resolvedAt?.toISOString() ?? null,
     closedAt: ticket.closedAt?.toISOString() ?? null,
     reopenCount: ticket.reopenCount,

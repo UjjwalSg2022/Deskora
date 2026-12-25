@@ -10,6 +10,12 @@ export {
   replaceDefaultTeam,
 } from './taxonomy.repository';
 
+/** What a customer can choose from. */
+export const listPortalCategories = async (tenant: TenantScope) =>
+  (await repository.listCategories(tenant, { includeArchived: false })).filter(
+    ({ visibleInPortal }) => visibleInPortal,
+  );
+
 const STARTER_CATEGORIES = [
   'General question',
   'Technical problem',

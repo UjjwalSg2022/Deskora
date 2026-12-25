@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { cursorLimit } from './fields';
+import type { Attachment } from './attachments';
+import { attachmentIds, cursorLimit } from './fields';
 import type { TicketStatus } from './tickets';
 
 /** Customers only ever see `public`. */
@@ -25,9 +26,10 @@ export const postMessageSchema = z.strictObject({
   type: z.enum(MESSAGE_TYPES),
   body,
   clientMessageId,
+  attachmentIds,
 });
 /** A customer cannot choose a type, so a note can never come from them. */
-export const postPortalMessageSchema = z.strictObject({ body, clientMessageId });
+export const postPortalMessageSchema = z.strictObject({ body, clientMessageId, attachmentIds });
 
 export type ListMessagesQuery = z.infer<typeof listMessagesSchema>;
 export type PostMessageInput = z.infer<typeof postMessageSchema>;
@@ -43,6 +45,7 @@ export interface Message {
   /** `id` is a membership or a customer. */
   author: { kind: AuthorKind; id: string; name: string };
   body: string;
+  attachments: Attachment[];
   clientMessageId: string;
   createdAt: string;
 }
@@ -53,6 +56,7 @@ export interface PortalMessage {
   ticketId: string;
   author: { kind: AuthorKind; name: string };
   body: string;
+  attachments: Attachment[];
   clientMessageId: string;
   createdAt: string;
 }

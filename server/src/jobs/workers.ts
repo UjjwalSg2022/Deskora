@@ -2,9 +2,11 @@ import { Worker, type Job } from 'bullmq';
 import type { Redis } from 'ioredis';
 import type { Logger } from 'pino';
 import type { Mailer } from '../config/mailer';
+import { eraseExpired } from '../modules/attachments/attachment-records.service';
 import { deliver, sendEmail } from '../modules/notifications/notification-delivery.service';
 import { closeResolved, sweepSla } from '../modules/tickets/ticket-jobs.service';
 import type { JobData, QueueName, Queues } from '../queues/queues';
+import type { FileStorage } from '../storage/file-storage';
 import { purgeTickets, purgeWorkspaces } from './purge';
 
 const ENSURE_SCHEDULES_MS = 60_000;
@@ -18,6 +20,7 @@ export interface WorkerDependencies {
   mailer: Mailer;
   queues: Queues;
   appUrl: string;
+  storage: FileStorage;
   ensureSchedulesMs?: number;
 }
 
@@ -25,7 +28,7 @@ export interface WorkerDependencies {
 export async function startWorkers(
   dependencies: WorkerDependencies,
 ): Promise<{ close: () => Promise<void> }> {
-  const { logger, mailer, queues, appUrl } = dependencies;
+  const { logger, mailer, queues, appUrl, storage } = dependencies;
 
   const handlers: Handlers = {
     events: ({ data }) => deliver(data, queues.sendNotification),
@@ -44,7 +47,11 @@ export async function startWorkers(
         );
       } else if (name === 'purge') {
         await purgeTickets(logger);
-        await purgeWorkspaces(logger);
+        await purgeWorkspaces(logger, storage);
+      } else if (name === 'clean-files') {
+        await eraseExpired(storage, (error, attachmentId) =>
+          logger.error({ err: error, attachmentId }, 'A file could not be deleted'),
+        );
       }
     },
   };

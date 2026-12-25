@@ -1,9 +1,6 @@
 import mongoose from 'mongoose';
+import type { Audience, Principal } from './principal';
 import { SessionModel, type RevokedReason, type SessionDocument } from './session.model';
-
-export type Principal =
-  | { principalType: 'user'; principalId: string }
-  | { principalType: 'customer'; principalId: string; organizationId: string };
 
 const ownedBy = (userId: string) => ({ principalType: 'user' as const, principalId: userId });
 
@@ -38,9 +35,9 @@ export async function create(
   return session.id;
 }
 
-/** Staff only. Otherwise a customer's refresh token could be swapped for a staff token. */
-export const findActive = (id: string): Promise<SessionDocument | null> =>
-  SessionModel.findOne({ _id: id, principalType: 'user', ...active() }).exec();
+/** Names the audience. Otherwise a customer's refresh token could be swapped for a staff token. */
+export const findActive = (id: string, audience: Audience): Promise<SessionDocument | null> =>
+  SessionModel.findOne({ _id: id, ...audience, ...active() }).exec();
 
 export async function existsActive(id: string, principal: Principal): Promise<boolean> {
   return (await SessionModel.exists({ _id: id, ...principal, ...active() })) !== null;
@@ -81,13 +78,13 @@ export async function revokeOwned(
 }
 
 export async function revokeAll(
-  userId: string,
+  principal: Principal,
   reason: RevokedReason,
   exceptId?: string,
 ): Promise<void> {
   await SessionModel.updateMany(
     {
-      ...ownedBy(userId),
+      ...principal,
       revokedAt: null,
       ...(exceptId && { _id: mongoose.trusted({ $ne: exceptId }) }),
     },

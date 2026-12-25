@@ -86,7 +86,7 @@ export interface PortalTokens {
   verify(token: string): Promise<Verified<PortalClaims> | null>;
 }
 
-/** For customers. The login that hands these out comes in Phase 8. */
+/** For customers. */
 export function createPortalTokens(secret: string): PortalTokens {
   const signer = createSigner(secret, 'portal');
   return {

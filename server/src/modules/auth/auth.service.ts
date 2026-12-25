@@ -20,6 +20,7 @@ import * as users from '../users/user.service';
 import type { AccessTokens } from './access-token';
 import { createAuthEmails } from './auth.emails';
 import * as authTokens from './auth-token.service';
+import { STAFF, userPrincipal } from './principal';
 import * as sessions from './session.service';
 
 export interface AuthServiceDependencies {
@@ -88,7 +89,7 @@ export function createAuthService(dependencies: AuthServiceDependencies) {
   }
 
   async function sendVerification(user: users.UserDocument): Promise<void> {
-    const token = await authTokens.issue(user.id, 'verify_email');
+    const token = await authTokens.issue(userPrincipal(user.id), 'verify_email');
     await mailer.send(emails.verifyEmail(user.email, token));
   }
 
@@ -114,12 +115,12 @@ export function createAuthService(dependencies: AuthServiceDependencies) {
       { token, password }: VerifyEmailInput,
       client: sessions.ClientInfo,
     ): Promise<SignedIn> {
-      const userId = await authTokens.peek('verify_email', token);
+      const userId = await authTokens.peek(STAFF, 'verify_email', token);
       const user = await users.checkPasswordById(userId, password);
       if (!user) throw invalidCredentials('This is not the password you signed up with.');
 
       const verified = await runInTransaction(async () => {
-        await authTokens.consume('verify_email', token);
+        await authTokens.consume(STAFF, 'verify_email', token);
         // The hash stops a sign-up that replaced the password after we checked it.
         return users.confirmEmail(userId, user.passwordHash);
       });
@@ -152,7 +153,8 @@ export function createAuthService(dependencies: AuthServiceDependencies) {
      * available gets none, instead of quietly moving to a different company's data.
      */
     async refresh(token: string | undefined, requested: string | undefined) {
-      const { sessionId, userId, lastOrganizationId, refreshToken } = await sessions.rotate(token);
+      const rotated = await sessions.rotate(STAFF, token);
+      const { sessionId, principalId: userId, lastOrganizationId, refreshToken } = rotated;
       const workspaces = await access.listOwn(userId);
       const activeWorkspaceId = requested
         ? access.findOwn(workspaces, requested)
@@ -178,13 +180,13 @@ export function createAuthService(dependencies: AuthServiceDependencies) {
       return { ...opened, user: await profileOf(caller.userId) };
     },
 
-    logout: sessions.endByToken,
+    logout: (token: string | undefined) => sessions.endByToken(STAFF, token),
 
     forgotPassword(email: string): void {
       background.run('password reset email', async () => {
         const user = await users.findByEmail(email);
         if (!user) return;
-        const token = await authTokens.issue(user.id, 'reset_password');
+        const token = await authTokens.issue(userPrincipal(user.id), 'reset_password');
         await mailer.send(emails.resetPassword(email, token));
       });
     },
@@ -194,12 +196,12 @@ export function createAuthService(dependencies: AuthServiceDependencies) {
       refuseCommonPassword(password, 'password');
       const passwordHash = await hashPassword(password);
       const user = await runInTransaction(async () => {
-        const userId = await authTokens.consume('reset_password', token);
+        const userId = await authTokens.consume(STAFF, 'reset_password', token);
         const updated = await users.setPassword(userId, passwordHash);
         if (!updated) throw new AppError('TOKEN_INVALID', 'This link no longer works.');
         if (!updated.emailVerifiedAt) await users.confirmEmail(userId);
-        await authTokens.cancelAll(userId);
-        await sessions.endAll(userId, 'password_reset');
+        await authTokens.cancelAll(userPrincipal(userId));
+        await sessions.endAll(userPrincipal(userId), 'password_reset');
         return updated;
       });
       sendPasswordChanged(user.email);
@@ -216,8 +218,8 @@ export function createAuthService(dependencies: AuthServiceDependencies) {
       const passwordHash = await hashPassword(newPassword);
       await runInTransaction(async () => {
         await users.setPassword(userId, passwordHash);
-        await authTokens.cancelAll(userId);
-        await sessions.endOthers(userId, sessionId, 'password_changed');
+        await authTokens.cancelAll(userPrincipal(userId));
+        await sessions.endOthers(userPrincipal(userId), sessionId, 'password_changed');
       });
       sendPasswordChanged(user.email);
     },

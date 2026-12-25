@@ -1,5 +1,8 @@
 import { z } from 'zod';
+import type { Attachment } from './attachments';
 import {
+  attachmentIds,
+  commaList,
   cursorLimit,
   email,
   hasChanges,
@@ -9,6 +12,8 @@ import {
   pageLimit,
   pageNumber,
   personName,
+  ticketDescription as description,
+  ticketSubject as subject,
 } from './fields';
 import type { TicketSla } from './sla';
 import type { CategoryRef, Tag } from './taxonomy';
@@ -41,28 +46,11 @@ export const allowedTransitions = (from: TicketStatus, hasAssignee: boolean): Ti
 
 export const MAX_TAGS = 10;
 
-const subject = z
-  .string()
-  .trim()
-  .min(3, 'Enter at least 3 characters.')
-  .max(150, 'Enter at most 150 characters.');
-const description = z
-  .string()
-  .trim()
-  .min(1, 'Describe the problem.')
-  .max(10_000, 'Enter at most 10,000 characters.');
 const tagIds = objectIds(MAX_TAGS);
 const priority = z.enum(TICKET_PRIORITIES);
 const status = z.enum(TICKET_STATUSES);
 /** The version the person was looking at. A newer one means that someone else was faster. */
 const version = z.number().int().min(1);
-
-/** Query parameters: status=open,pending */
-const commaList = <T extends string>(values: readonly [T, ...T[]]) =>
-  z
-    .string()
-    .transform((text) => [...new Set(text.split(','))])
-    .pipe(z.array(z.enum(values)).min(1));
 
 const moment = z.iso.datetime({
   offset: true,
@@ -110,6 +98,7 @@ export const createTicketSchema = z
     priority: priority.optional(),
     assignedTeamId: objectId.optional(),
     assignedAgentId: objectId.optional(),
+    attachmentIds,
   })
   .refine((input) => (input.customerId === undefined) !== (input.customer === undefined), {
     path: ['customerId'],
@@ -198,10 +187,20 @@ export interface TicketSummary {
   version: number;
 }
 
+export type RatingScore = 1 | 2 | 3 | 4 | 5;
+export interface TicketRating {
+  score: RatingScore;
+  comment: string | null;
+  createdAt: string;
+}
+
 export interface TicketDetail extends Omit<TicketSummary, 'customer'> {
   description: string;
   customer: PersonRef & { email: string; company: string | null };
   channel: 'portal' | 'staff';
+  /** Those of the description. Messages have their own. */
+  attachments: Attachment[];
+  rating: TicketRating | null;
   resolvedAt: string | null;
   closedAt: string | null;
   reopenCount: number;
@@ -233,6 +232,7 @@ export const TICKET_ACTIVITY_TYPES = [
   'sla_warned',
   'sla_breached',
   'escalated',
+  'rated',
 ] as const;
 export type TicketActivityType = (typeof TICKET_ACTIVITY_TYPES)[number];
 

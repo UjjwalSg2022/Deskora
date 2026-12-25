@@ -3,6 +3,7 @@ export {
   erase,
   findById,
   findByIds,
+  findBySlug,
   listAllIds,
   listToPurge,
   startPurge,

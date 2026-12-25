@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { cursorLimit } from './fields';
 import type { SlaTarget } from './sla';
+import type { TicketStatus } from './tickets';
 
-/** What staff hear about. Customers get their own kinds with the portal in Phase 8. */
+/** What staff hear about. Each person chooses how. */
 export const NOTIFICATION_TYPES = [
   'ticket_assigned',
   'customer_replied',
@@ -11,6 +12,10 @@ export const NOTIFICATION_TYPES = [
   'sla_breached',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
+
+/** What customers hear about. They can only turn all emails off. */
+export const CUSTOMER_NOTIFICATION_TYPES = ['agent_replied', 'status_changed'] as const;
+export type CustomerNotificationType = (typeof CUSTOMER_NOTIFICATION_TYPES)[number];
 
 export interface NotificationChannels {
   inApp: boolean;
@@ -49,6 +54,16 @@ export interface Notification {
   ticket: { id: string; number: number; subject: string };
   /** For the two SLA kinds: which promise. */
   target: SlaTarget | null;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface PortalNotification {
+  id: string;
+  type: CustomerNotificationType;
+  ticket: { id: string; number: number; subject: string };
+  /** For `status_changed`: the new status. */
+  status: TicketStatus | null;
   readAt: string | null;
   createdAt: string;
 }

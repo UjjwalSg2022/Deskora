@@ -7,6 +7,8 @@ export const REVOKED_REASONS = [
   'password_changed',
   'password_reset',
   'token_reused',
+  // A customer who was blocked or erased.
+  'access_ended',
 ] as const;
 export type RevokedReason = (typeof REVOKED_REASONS)[number];
 

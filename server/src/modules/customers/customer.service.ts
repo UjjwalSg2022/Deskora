@@ -14,6 +14,9 @@ import type { TenantContext } from '../../tenancy/tenant-context';
 import { AppError } from '../../utils/app-error';
 import { isDuplicateKey } from '../../utils/mongo-errors';
 import * as audit from '../audit-logs/audit-log.service';
+import * as authTokens from '../auth/auth-token.service';
+import { customerPrincipal } from '../auth/principal';
+import * as sessions from '../auth/session.service';
 import * as tickets from '../tickets/ticket-records.service';
 import type { CustomerDocument } from './customer.model';
 import * as repository from './customer.repository';
@@ -85,8 +88,13 @@ export async function update(
 // The label holds no name or email. Otherwise erasing a customer would leave them in the log.
 const targetOf = (id: string) => ({ type: 'customer' as const, id, label: `Customer ${id}` });
 
-const publishAccessEnd = ({ organizationId }: TenantContext, customerId: string) =>
+/** Ends the sessions, the live connections, and the links that would open a new session. */
+async function endAccess({ organizationId }: TenantContext, customerId: string): Promise<void> {
+  const customer = customerPrincipal(organizationId, customerId);
+  await sessions.endAll(customer, 'access_ended');
+  await authTokens.cancelAll(customer);
   publish('customer.access_ended', { organizationId, customerId });
+}
 
 export const block = (
   tenant: TenantContext,
@@ -98,7 +106,7 @@ export const block = (
     if (await repository.changeStatus(tenant, id, 'active', 'blocked')) {
       const changes = reason ? [{ field: 'reason', to: reason }] : [];
       await audit.record(tenant, { action: 'customer.blocked', target: targetOf(id), changes });
-      publishAccessEnd(tenant, id);
+      await endAccess(tenant, id);
     }
     return toCustomer(await requireVisible(tenant, id));
   });
@@ -114,6 +122,6 @@ export const unblock = (tenant: TenantContext, id: string): Promise<Customer> =>
 export const anonymise = (tenant: TenantContext, id: string): Promise<void> =>
   runInTransaction(async () => {
     if (!(await repository.anonymise(tenant, id))) throw notFound();
-    publishAccessEnd(tenant, id);
+    await endAccess(tenant, id);
     await audit.record(tenant, { action: 'customer.anonymised', target: targetOf(id) });
   });

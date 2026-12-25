@@ -16,6 +16,9 @@ export async function create(fields: {
 export const findById = (id: string): Promise<OrganizationDocument | null> =>
   OrganizationModel.findById(id).exec();
 
+export const findBySlug = (slug: string): Promise<OrganizationDocument | null> =>
+  OrganizationModel.findOne({ slug }).exec();
+
 export const findByIds = (ids: string[]): Promise<OrganizationDocument[]> =>
   OrganizationModel.find({ _id: mongoose.trusted({ $in: ids }) }).exec();
 

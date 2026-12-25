@@ -1,4 +1,4 @@
-import { NOTIFICATION_TYPES } from '@deskora/shared';
+import { CUSTOMER_NOTIFICATION_TYPES, NOTIFICATION_TYPES, TICKET_STATUSES } from '@deskora/shared';
 import { model, Schema, type HydratedDocument, type InferSchemaType } from 'mongoose';
 import { actorField } from '../../tenancy/history-fields';
 import { tenantField, tenantGuard } from '../../tenancy/tenant-guard';
@@ -8,12 +8,17 @@ const notificationSchema = new Schema(
   {
     ...tenantField,
     recipient: actorField,
-    type: { type: String, enum: NOTIFICATION_TYPES, required: true },
+    type: {
+      type: String,
+      enum: [...NOTIFICATION_TYPES, ...CUSTOMER_NOTIFICATION_TYPES],
+      required: true,
+    },
     ticketId: { type: Schema.Types.ObjectId, required: true },
     data: {
       number: { type: Number, required: true },
       subject: { type: String, required: true },
       target: { type: String, enum: ['first_response', 'resolution', null], default: null },
+      status: { type: String, enum: [...TICKET_STATUSES, null], default: null },
     },
     // The same event never reaches the same person twice.
     eventKey: { type: String, required: true },

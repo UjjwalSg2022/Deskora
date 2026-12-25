@@ -18,6 +18,7 @@ export const ERROR_STATUS = {
   REFRESH_INVALID: 401,
   REFRESH_REUSED: 401,
   EMAIL_NOT_VERIFIED: 403,
+  ACCOUNT_BLOCKED: 403,
   // Workspaces, members and invitations
   LOGIN_REQUIRED: 401,
   SLUG_TAKEN: 409,
@@ -44,6 +45,15 @@ export const ERROR_STATUS = {
   ASSIGNEE_REQUIRED: 409,
   TICKET_CLOSED: 409,
   NOT_DELETED: 409,
+  NOT_RESOLVED: 409,
+  ALREADY_RATED: 409,
+  // Files
+  FILE_TOO_LARGE: 413,
+  FILE_TYPE_NOT_ALLOWED: 415,
+  ATTACHMENT_INVALID: 409,
+  ATTACHMENT_IN_USE: 409,
+  // Knowledge base
+  CATEGORY_IN_USE: 409,
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_STATUS;

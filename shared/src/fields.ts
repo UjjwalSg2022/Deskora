@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_FILES } from './attachments';
 
 // Field rules used by more than one schema. This file is not exported from the package.
 
@@ -60,3 +61,34 @@ export const NO_CHANGES = { message: 'Send at least one field to change.' };
 export const pageNumber = z.coerce.number().int().min(1).max(10_000).default(1);
 export const pageLimit = z.coerce.number().int().min(1).max(100).default(25);
 export const cursorLimit = pageLimit;
+
+export const phone = z
+  .string()
+  .trim()
+  .max(20, 'Enter at most 20 characters.')
+  .regex(/^\+?[\d\s().-]{5,}$/, 'Enter a phone number such as +91 98765 43210.');
+export const company = z
+  .string()
+  .trim()
+  .min(1, 'Enter a company name.')
+  .max(80, 'Enter at most 80 characters.');
+
+export const ticketSubject = z
+  .string()
+  .trim()
+  .min(3, 'Enter at least 3 characters.')
+  .max(150, 'Enter at most 150 characters.');
+export const ticketDescription = z
+  .string()
+  .trim()
+  .min(1, 'Describe the problem.')
+  .max(10_000, 'Enter at most 10,000 characters.');
+
+export const attachmentIds = objectIds(MAX_FILES).optional();
+
+/** Query parameters: status=open,pending */
+export const commaList = <T extends string>(values: readonly [T, ...T[]]) =>
+  z
+    .string()
+    .transform((text) => [...new Set(text.split(','))])
+    .pipe(z.array(z.enum(values)).min(1));

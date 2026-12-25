@@ -8,7 +8,7 @@ import {
 import { Router, type RequestHandler } from 'express';
 import type { Redis } from 'ioredis';
 import type { Logger } from 'pino';
-import type { PortalGuard } from '../../middlewares/portal-guard';
+import type { PortalGuards } from '../../middlewares/portal-guard';
 import { createRateLimit } from '../../middlewares/rate-limit';
 import { parseInput, validateBody } from '../../middlewares/validate';
 import { customerOf } from '../../tenancy/customer-context';
@@ -37,13 +37,14 @@ const markRead: RequestHandler<Params> = async (req, res) => {
   res.status(204).end();
 };
 
-/** For customers. Mounted at /portal. Nobody can get a customer token before Phase 8. */
+/** For customers. Mounted at /portal. */
 export function portalConversationRoutes(dependencies: {
-  inPortal: PortalGuard;
+  portalGuards: PortalGuards;
   redis: Redis;
   logger: Logger;
 }): Router {
-  const { inPortal, redis, logger } = dependencies;
+  const { redis, logger } = dependencies;
+  const { inPortal } = dependencies.portalGuards;
   const posting = createRateLimit({
     redis,
     logger,

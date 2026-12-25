@@ -120,9 +120,10 @@ it('knows every tenant collection, so that a purge forgets none', async () => {
 });
 
 it('guards every model that has an organizationId', () => {
-  // A session is found by its ID before the organization is known. Only customers have one.
+  // Both also exist for staff, who have no organization. For customers it is in every query.
   const owned = Object.values(mongoose.models).filter(
-    (model) => model.schema.path('organizationId') && model.modelName !== 'Session',
+    (model) =>
+      model.schema.path('organizationId') && !['Session', 'AuthToken'].includes(model.modelName),
   );
   expect(owned.filter((model) => !isGuarded(model.schema)).map((model) => model.modelName)).toEqual(
     [],

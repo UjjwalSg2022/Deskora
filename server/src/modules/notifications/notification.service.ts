@@ -7,61 +7,35 @@ import {
   type Notification,
   type NotificationPreferences,
 } from '@deskora/shared';
-import { publish } from '../../events/domain-events';
-import type { TenantContext, TenantScope } from '../../tenancy/tenant-context';
+import type { Recipient } from '../../events/domain-events';
+import type { TenantContext } from '../../tenancy/tenant-context';
 import { AppError } from '../../utils/app-error';
-import { decodeCursor, toCursorPage } from '../../utils/cursor';
 import * as memberships from '../memberships/membership.service';
-import * as repository from './notification.repository';
+
+import * as own from './own-notifications.service';
 import { toNotification } from './notification.view';
 
-export { deleteForTicket } from './notification.repository';
+export { deleteForTicket, markTicketRead } from './own-notifications.service';
 
-/** So that the number is the same in all tabs. */
-const publishRead = ({ organizationId }: TenantScope, membershipId: string) =>
-  publish('notifications.read', { organizationId, membershipId });
+const recipientOf = ({ membershipId }: TenantContext): Recipient => ({
+  kind: 'staff',
+  id: membershipId,
+});
 
 export async function list(
   tenant: TenantContext,
-  { unread, cursor, limit }: ListNotificationsQuery,
+  query: ListNotificationsQuery,
 ): Promise<ApiCursorPage<Notification>> {
-  const found = await repository.list(tenant, tenant.membershipId, {
-    unread: unread === 'true',
-    after: cursor ? decodeCursor(cursor) : undefined,
-    // One more than asked for shows whether there is a next part.
-    limit: limit + 1,
-  });
-  const { items, meta } = toCursorPage(found, limit);
+  const { items, meta } = await own.list(tenant, recipientOf(tenant), query);
   return { data: items.map(toNotification), meta };
 }
 
-export const countUnread = (tenant: TenantContext) =>
-  repository.countUnread(tenant, tenant.membershipId);
+export const countUnread = (tenant: TenantContext) => own.countUnread(tenant, recipientOf(tenant));
 
-export async function markRead(tenant: TenantContext, id: string): Promise<Notification> {
-  const notification = await repository.markRead(tenant, tenant.membershipId, id);
-  // The same answer for one of a colleague and one that does not exist.
-  if (!notification) throw new AppError('NOT_FOUND', 'This notification does not exist.');
-  publishRead(tenant, tenant.membershipId);
-  return toNotification(notification);
-}
+export const markRead = async (tenant: TenantContext, id: string): Promise<Notification> =>
+  toNotification(await own.markRead(tenant, recipientOf(tenant), id));
 
-export async function markAllRead(tenant: TenantContext): Promise<void> {
-  if (await repository.markAllRead(tenant, tenant.membershipId)) {
-    publishRead(tenant, tenant.membershipId);
-  }
-}
-
-/** Whoever opens a ticket no longer needs to be told about it. */
-export async function markTicketRead(
-  tenant: TenantScope,
-  membershipId: string,
-  ticketId: string,
-): Promise<void> {
-  if (await repository.markAllRead(tenant, membershipId, ticketId)) {
-    publishRead(tenant, membershipId);
-  }
-}
+export const markAllRead = (tenant: TenantContext) => own.markAllRead(tenant, recipientOf(tenant));
 
 /** Kinds that were added after someone saved their choice have the default. */
 export function preferencesOf(member: memberships.MembershipDocument): NotificationPreferences {

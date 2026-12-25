@@ -9,6 +9,9 @@ import { parseSetCookie } from 'cookie';
 import type { Express } from 'express';
 import type { Redis } from 'ioredis';
 import mongoose from 'mongoose';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
 import { createApp, type AppDependencies } from '../../src/app';
@@ -18,6 +21,7 @@ import { createLogger } from '../../src/config/logger';
 import type { EmailMessage } from '../../src/config/mailer';
 import { connectRedis } from '../../src/config/redis';
 import { UserModel } from '../../src/modules/users/user.model';
+import { createFileStorage } from '../../src/storage/file-storage';
 import { createBackground } from '../../src/utils/background';
 import { hashPassword } from '../../src/utils/password';
 
@@ -54,9 +58,11 @@ export function useHarness() {
   let redis: Redis;
   let app: Express;
   let dependencies: AppDependencies;
+  let directory: string;
   let counter = 0;
 
   beforeAll(async () => {
+    directory = await mkdtemp(path.join(tmpdir(), 'deskora-files-'));
     [redis] = await Promise.all([
       connectRedis(env.REDIS_URL, logger),
       connectDatabase(env.MONGODB_URI, logger),
@@ -73,6 +79,7 @@ export function useHarness() {
       logger,
       redis,
       background,
+      storage: createFileStorage({ ...env, FILES_DIR: directory }),
       mailer: { send: (message) => Promise.resolve(void inbox.push(message)) },
       readinessChecks: {},
     };
@@ -87,6 +94,7 @@ export function useHarness() {
   afterAll(async () => {
     redis.disconnect();
     await disconnectDatabase();
+    await rm(directory, { recursive: true });
   });
 
   const call = (method: Method, path: string, token?: string, body?: object) => {
@@ -94,6 +102,17 @@ export function useHarness() {
     if (token) void pending.set('Authorization', `Bearer ${token}`);
     return pending.send(body);
   };
+
+  /** Sends a file as a browser does. Without a slug as staff, and with one as a customer. */
+  const upload = (
+    { accessToken }: Pick<Person, 'accessToken'>,
+    { name, content }: { name: string; content: Buffer | string },
+    portalSlug?: string,
+  ) =>
+    request(app)
+      .post(`${API_PREFIX}${portalSlug ? `/portal/${portalSlug}` : ''}/attachments`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .attach('file', Buffer.from(content), name);
 
   const as = ({ accessToken }: Pick<Person, 'accessToken'>) => ({
     get: (path: string) => call('get', path, accessToken),
@@ -197,6 +216,8 @@ export function useHarness() {
     dependencies: () => dependencies,
     anonymous: (method: Method, path: string, body?: object) => call(method, path, undefined, body),
     raw: call,
+    upload,
+    filesDirectory: () => directory,
     app: () => app,
     as,
     login,

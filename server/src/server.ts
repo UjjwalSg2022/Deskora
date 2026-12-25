@@ -11,6 +11,7 @@ import { exitOnFailure, loadEnvOrExit, onShutdown } from './process';
 import { createQueuedMailer } from './queues/queued-mailer';
 import { createQueues } from './queues/queues';
 import { createRealtime } from './sockets/realtime';
+import { createFileStorage } from './storage/file-storage';
 import { createBackground } from './utils/background';
 
 const env = loadEnvOrExit();
@@ -26,12 +27,14 @@ async function start(): Promise<void> {
   const queues = createQueues({ redis, logger });
   const direct = createMailer(env);
   const appUrl = env.APP_URL;
+  const storage = createFileStorage(env);
   const app = createApp({
     env,
     logger,
     redis,
     mailer: createQueuedMailer({ queues, direct, logger }),
     background,
+    storage,
     readinessChecks: { mongodb: pingDatabase, redis: () => redis.ping() },
   });
   const server = createServer(app);
@@ -39,7 +42,7 @@ async function start(): Promise<void> {
   const stopReceiving = await receiveFromWorker({ redis, logger });
   takeInNotifications({ queues, background, direct, appUrl, logger });
   const workers = env.RUN_WORKER_IN_API
-    ? await startWorkers({ redis, logger, mailer: direct, queues, appUrl })
+    ? await startWorkers({ redis, logger, mailer: direct, queues, appUrl, storage })
     : null;
 
   onShutdown(logger, [

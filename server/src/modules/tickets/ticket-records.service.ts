@@ -38,6 +38,8 @@ export function publishChange(
 export const findOne = async (tenant: TenantScope, id: string): Promise<TicketDocument | null> =>
   (await repository.findByIds(tenant, [id]))[0] ?? null;
 
+export { findStaffNames } from './staff-names';
+
 export const hasVisibleTicket = repository.existsForCustomer;
 export const visibleCustomerIds = repository.distinctCustomerIds;
 

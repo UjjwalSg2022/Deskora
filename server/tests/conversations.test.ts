@@ -174,7 +174,7 @@ describe('internal notes', () => {
     const [message, ...others] = dataOf<PortalMessage[]>(response);
     expect(others).toEqual([]);
     expect(Object.keys(message!).sort()).toEqual(
-      ['author', 'body', 'clientMessageId', 'createdAt', 'id', 'ticketId'].sort(),
+      ['attachments', 'author', 'body', 'clientMessageId', 'createdAt', 'id', 'ticketId'].sort(),
     );
     expect(message!.author).toEqual({ kind: 'staff', name: 'Ravi Kumar' });
   });
@@ -322,8 +322,11 @@ describe('customer access', () => {
     const answer = async () => (await t.as(customer).get(portal())).status;
     expect(await answer()).toBe(200);
     await t.as(owner).post(`/customers/${ticket.customer.id}/block`).expect(200);
-    expect(await answer()).toBe(404);
+    expect(await answer()).toBe(401);
     await t.as(owner).post(`/customers/${ticket.customer.id}/unblock`).expect(200);
+    // The old session is gone for good.
+    expect(await answer()).toBe(401);
+    customer = await h.signInCustomer(world.org, ticket.customer.id);
     expect(await answer()).toBe(200);
 
     const setPortal = (portalEnabled: boolean) =>

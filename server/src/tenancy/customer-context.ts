@@ -11,18 +11,22 @@ export interface CustomerContext extends TenantScope {
   defaultTeamId: string;
 }
 
+export interface SignedInCustomer extends CustomerContext {
+  sessionId: string;
+}
+
 declare global {
   // Express offers no other way to add a typed field to every request.
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
-      customer?: CustomerContext;
+      customer?: SignedInCustomer;
     }
   }
 }
 
 /** For handlers behind inPortal. */
-export function customerOf(req: Pick<Request, 'customer'>): CustomerContext {
+export function customerOf(req: Pick<Request, 'customer'>): SignedInCustomer {
   if (!req.customer) throw new Error('This route has no customer. Add inPortal to it.');
   return req.customer;
 }

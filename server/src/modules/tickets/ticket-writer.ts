@@ -70,6 +70,22 @@ export async function newSla(
   };
 }
 
+/** Steps between Open and In Progress are of no interest to the customer. */
+const TOLD_STATUSES: readonly TicketStatus[] = ['pending', 'resolved', 'closed'];
+
+/** After staff or a job changed the status. */
+export function tellCustomer({ organizationId }: TenantScope, ticket: TicketDocument): void {
+  const { id, status, version } = ticket;
+  if (!TOLD_STATUSES.includes(status)) return;
+  publish('notification.wanted', {
+    organizationId,
+    type: 'status_changed',
+    ticketId: id,
+    key: `status:${id}:${version}`,
+    status,
+  });
+}
+
 /** What these changes, or only the passing of time, mean for the clocks. */
 async function advance(scope: TenantScope, ticket: TicketDocument, changes: object) {
   const sla = slaOf(ticket);

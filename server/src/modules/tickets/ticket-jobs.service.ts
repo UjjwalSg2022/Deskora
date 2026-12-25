@@ -2,7 +2,7 @@
 import { runInTransaction } from '../../config/database';
 import type { TenantScope } from '../../tenancy/tenant-context';
 import * as repository from './ticket.repository';
-import { addActivity, checkClocks, save } from './ticket-writer';
+import { addActivity, checkClocks, save, tellCustomer } from './ticket-writer';
 
 const PAGE = 100;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -64,10 +64,15 @@ export function closeResolved(onFailure: OnFailure): Promise<number> {
         // The customer may have answered a moment ago.
         const isDue = ticket?.status === 'resolved' && !ticket.deletedAt;
         if (!isDue || !ticket.autoCloseAt || ticket.autoCloseAt > now) return;
-        await save(due, ticket, { status: 'closed', closedAt: new Date(), autoCloseAt: null });
+        const closed = await save(due, ticket, {
+          status: 'closed',
+          closedAt: new Date(),
+          autoCloseAt: null,
+        });
         await addActivity(due, { kind: 'system' }, ticket, 'status_changed', [
           { field: 'status', from: 'resolved', to: 'closed' },
         ]);
+        tellCustomer(due, closed);
       }),
     onFailure,
   );

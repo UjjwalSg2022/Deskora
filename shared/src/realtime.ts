@@ -3,7 +3,7 @@ import { API_PREFIX } from './api';
 import type { AuthorKind, Message, PortalMessage, PortalTicketStatus } from './conversations';
 import type { ErrorCode } from './error-codes';
 import { objectId } from './fields';
-import type { Notification } from './notifications';
+import type { Notification, PortalNotification } from './notifications';
 
 export const SOCKET_PATH = `${API_PREFIX}/socket`;
 /** Two separate channels. What is sent to one can never arrive in the other. */
@@ -66,6 +66,9 @@ export interface PortalServerEvents {
   'message.created': (message: PortalMessage) => void;
   'ticket.status_changed': (event: PortalTicketStatus) => void;
   'ticket.read': (event: { ticketId: string }) => void;
+  'notification.created': (notification: PortalNotification) => void;
+  /** Some were read, perhaps in another tab. */
+  'notifications.read': () => void;
   'typing.changed': (event: { ticketId: string; name: string; typing: boolean }) => void;
 }
 

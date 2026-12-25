@@ -1,5 +1,9 @@
 import {
+  API_PREFIX,
   DEFAULT_NOTIFICATION_PREFERENCES,
+  type Article,
+  type ArticleCategory,
+  type Attachment,
   type BulkTicketResult,
   type Customer,
   type Permission,
@@ -10,6 +14,7 @@ import {
 import { SignJWT } from 'jose';
 import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
+import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { featureRoutes } from '../src/app';
 import { deliver } from '../src/modules/notifications/notification-delivery.service';
@@ -20,6 +25,7 @@ import {
   env,
   errorOf,
   NO_ID,
+  ORIGIN,
   PASSWORD,
   useHarness,
   type Person,
@@ -49,6 +55,11 @@ interface Fixture extends World {
   ticketId: string;
   slaPolicyId: string;
   notificationId: string;
+  /** A file in the ticket, and one that its uploader has not sent yet. */
+  attachmentId: string;
+  unsentId: string;
+  articleId: string;
+  articleCategoryId: string;
 }
 let a: Fixture;
 let b: Fixture;
@@ -384,14 +395,122 @@ const TENANT_ROUTES: Record<string, TenantRoute> = {
     attacks: () => [[`/tickets/${a.ticketId}/read`]],
     own: () => [`/tickets/${b.ticketId}/read`],
   },
+  // Sending the file needs multipart, so attachments.test.ts does it.
+  'POST /attachments': { permission: 'attachments.upload' },
+  'GET /attachments/:attachmentId/download': {
+    permission: 'attachments.read',
+    attacks: () => [
+      [`/attachments/${a.attachmentId}/download`],
+      [`/attachments/${a.unsentId}/download`],
+    ],
+    own: () => [`/attachments/${b.attachmentId}/download`],
+  },
+  'DELETE /attachments/:attachmentId': {
+    permission: 'attachments.upload',
+    attacks: () => [[`/attachments/${a.attachmentId}`], [`/attachments/${a.unsentId}`]],
+  },
+  'GET /articles': { permission: 'articles.read', own: () => ['/articles?q=Zebra'] },
+  'POST /articles': {
+    permission: 'articles.manage',
+    attacks: () => [
+      ['/articles', { title: 'Spies', body: 'Spy', categoryId: a.articleCategoryId }],
+    ],
+    // The address of an article is unique inside one organization only.
+    own: () => [
+      '/articles',
+      { title: `${MARK} article`, body: 'Mine', categoryId: b.articleCategoryId },
+    ],
+  },
+  'GET /articles/:articleId': {
+    permission: 'articles.read',
+    attacks: () => [[`/articles/${a.articleId}`]],
+    own: () => [`/articles/${b.articleId}`],
+  },
+  'PATCH /articles/:articleId': {
+    permission: 'articles.manage',
+    attacks: () => [
+      [`/articles/${a.articleId}`, { title: 'Taken over' }],
+      [`/articles/${b.articleId}`, { categoryId: a.articleCategoryId }],
+    ],
+  },
+  'POST /articles/:articleId/publish': {
+    permission: 'articles.manage',
+    attacks: () => [[`/articles/${a.articleId}/publish`]],
+  },
+  'POST /articles/:articleId/unpublish': {
+    permission: 'articles.manage',
+    attacks: () => [[`/articles/${a.articleId}/unpublish`]],
+  },
+  'DELETE /articles/:articleId': {
+    permission: 'articles.manage',
+    attacks: () => [[`/articles/${a.articleId}`]],
+  },
+  'GET /article-categories': {
+    permission: 'articles.read',
+    own: () => ['/article-categories'],
+  },
+  'POST /article-categories': {
+    permission: 'articles.manage',
+    own: () => ['/article-categories', { name: `${MARK} Chapter` }],
+  },
+  'PATCH /article-categories/:categoryId': {
+    permission: 'articles.manage',
+    attacks: () => [[`/article-categories/${a.articleCategoryId}`, { name: 'Taken over' }]],
+  },
+  'DELETE /article-categories/:categoryId': {
+    permission: 'articles.manage',
+    attacks: () => [[`/article-categories/${a.articleCategoryId}`]],
+  },
 };
 
-/** For customers. The test below calls each one as a customer of B and as staff. */
+const SPY_TICKET = { subject: 'Portal', description: 'Portal' };
+
+/**
+ * For customers, with a body that works. The tests below call each one as a customer of B and
+ * as staff.
+ */
 const PORTAL_ROUTES: Record<string, object | undefined> = {
+  'GET /portal/:orgSlug/me': undefined,
+  'PATCH /portal/:orgSlug/me': { company: 'Portal' },
+  'GET /portal/:orgSlug/categories': undefined,
+  'GET /portal/:orgSlug/tickets': undefined,
+  'POST /portal/:orgSlug/tickets': SPY_TICKET,
+  'GET /portal/:orgSlug/tickets/:ticketId': undefined,
   'GET /portal/:orgSlug/tickets/:ticketId/messages': undefined,
   'POST /portal/:orgSlug/tickets/:ticketId/messages': SPY_MESSAGE,
   'POST /portal/:orgSlug/tickets/:ticketId/read': undefined,
+  'GET /portal/:orgSlug/attachments/:attachmentId/download': undefined,
+  'GET /portal/:orgSlug/notifications': undefined,
+  'GET /portal/:orgSlug/notifications/unread-count': undefined,
+  'POST /portal/:orgSlug/notifications/read-all': undefined,
 };
+/** The same, for those that need more than a body to work. portal.test.ts has the good case. */
+const PORTAL_ROUTES_REFUSED_HERE: Record<string, object | undefined> = {
+  'POST /portal/:orgSlug/tickets/:ticketId/rating': { score: 1 },
+  'POST /portal/:orgSlug/attachments': undefined,
+  'DELETE /portal/:orgSlug/attachments/:attachmentId': undefined,
+  'PATCH /portal/:orgSlug/notifications/:notificationId/read': undefined,
+  'POST /portal/:orgSlug/me/change-password': {
+    currentPassword: PASSWORD,
+    newPassword: 'another long secret',
+  },
+};
+
+/** For everybody on the internet. A test below calls them for a portal that is closed. */
+const PUBLIC_PORTAL_ROUTES = [
+  'GET /portal/:orgSlug',
+  'GET /portal/:orgSlug/article-categories',
+  'GET /portal/:orgSlug/articles',
+  'GET /portal/:orgSlug/articles/:articleSlug',
+  'POST /portal/:orgSlug/articles/:articleSlug/feedback',
+  'POST /portal/:orgSlug/auth/register',
+  'POST /portal/:orgSlug/auth/activate',
+  'POST /portal/:orgSlug/auth/login',
+  'POST /portal/:orgSlug/auth/refresh',
+  'POST /portal/:orgSlug/auth/logout',
+  'POST /portal/:orgSlug/auth/forgot-password',
+  'POST /portal/:orgSlug/auth/reset-password',
+];
 
 /** Routes that do not work inside one workspace. Other tests cover them. */
 const OTHER_ROUTES = [
@@ -415,6 +534,8 @@ const OTHER_ROUTES = [
   'GET /workspaces/slug-availability',
   'POST /invitations/preview',
   'POST /invitations/accept',
+  // Only without Cloudinary. The signed link is the permission: see attachments.test.ts.
+  'GET /files/:token',
 ];
 
 async function createFixture(name: string, slug: string): Promise<Fixture> {
@@ -463,6 +584,27 @@ async function createFixture(name: string, slug: string): Promise<Fixture> {
     const message = { type, body: `${name} ${type}`, clientMessageId: randomUUID() };
     await owner.post(`/tickets/${ticketId}/messages`, message).expect(201);
   }
+  const newFile = async (label: string) => {
+    const file = { name: `${name} ${label}.txt`, content: `${name} content` };
+    return dataOf<Attachment>(await t.upload(world.owner, file).expect(201)).id;
+  };
+  const attachmentId = await newFile('sent');
+  const withFile = { type: 'public', body: 'File', attachmentIds: [attachmentId] };
+  await owner
+    .post(`/tickets/${ticketId}/messages`, { ...withFile, clientMessageId: randomUUID() })
+    .expect(201);
+  const chapter = await owner.post('/article-categories', { name: `${name} Chapter` }).expect(201);
+  const articleCategoryId = dataOf<ArticleCategory>(chapter).id;
+  const article = await owner
+    .post('/articles', {
+      title: `${name} article`,
+      body: `${name} text`,
+      categoryId: articleCategoryId,
+    })
+    .expect(201);
+  const { id: articleId } = dataOf<Article>(article);
+  await owner.post(`/articles/${articleId}/publish`).expect(200);
+
   // For the owner, who assigned the ticket to someone else.
   const breach = { type: 'sla_breached', target: 'resolution', key: 'x' } as const;
   await deliver({ ...breach, organizationId: world.org, ticketId }, () => Promise.resolve());
@@ -473,6 +615,10 @@ async function createFixture(name: string, slug: string): Promise<Fixture> {
     ...world,
     ...ids,
     notificationId: notification!._id.toString(),
+    attachmentId,
+    unsentId: await newFile('unsent'),
+    articleId,
+    articleCategoryId,
     agent,
     teamId: team.id,
     invitationId: dataOf<{ id: string }>(invitation).id,
@@ -504,7 +650,9 @@ const fill = (route: string, { org, agent, ...ids }: Fixture) =>
     .replace(':teamId', ids.teamId)
     .replace(':invitationId', ids.invitationId)
     .replace(':customerId', ids.customerId)
-    .replace(':categoryId', ids.categoryId)
+    .replace(':categoryId', route.includes('article') ? ids.articleCategoryId : ids.categoryId)
+    .replace(':articleId', ids.articleId)
+    .replace(':attachmentId', ids.attachmentId)
     .replace(':tagId', ids.tagId)
     .replace(':ticketId', ids.ticketId)
     .replace(':policyId', ids.slaPolicyId)
@@ -550,6 +698,10 @@ describe('organization B against organization A', () => {
         a.ticketId,
         a.slaPolicyId,
         a.notificationId,
+        a.attachmentId,
+        a.unsentId,
+        a.articleId,
+        a.articleCategoryId,
       ]) {
         expect(response.text).not.toContain(secret);
       }
@@ -658,27 +810,32 @@ describe('the workspace in the token', () => {
 });
 
 describe('a customer', () => {
-  const portalRoutes = Object.entries(PORTAL_ROUTES);
-  const at = (route: string, slug: string, ticketId: string) =>
-    route.split(' ')[1]!.replace(':orgSlug', slug).replace(':ticketId', ticketId);
+  const portalRoutes = Object.entries({ ...PORTAL_ROUTES, ...PORTAL_ROUTES_REFUSED_HERE });
+  const at = (route: string, slug: string, from: Fixture) =>
+    route
+      .split(' ')[1]!
+      .replace(':orgSlug', slug)
+      .replace(':ticketId', from.ticketId)
+      .replace(':attachmentId', from.attachmentId)
+      .replace(':notificationId', from.notificationId);
 
   it.each(portalRoutes)('of B gets nothing of A from %s', async (route, body) => {
     const { accessToken } = await h.signInCustomer(b.org, b.customerId);
     const before = await snapshotOfA();
     const attacks = [
-      at(route, 'beta', a.ticketId),
-      at(route, 'zebra', a.ticketId),
-      at(route, 'zebra', b.ticketId),
-      at(route, 'nobody', b.ticketId),
+      at(route, 'zebra', a),
+      at(route, 'zebra', b),
+      at(route, 'nobody', b),
+      ...(/:(ticket|attachment|notification)Id/.test(route) ? [at(route, 'beta', a)] : []),
     ];
     for (const path of attacks) {
       const response = await t.raw(methodOf(route), path, accessToken, body);
       expect(`${path} ${response.status}`).toBe(`${path} 404`);
       expect(response.text).not.toMatch(new RegExp(MARK, 'i'));
     }
-    expect(
-      (await t.raw(methodOf(route), at(route, 'beta', b.ticketId), accessToken, body)).ok,
-    ).toBe(true);
+    const own = await t.raw(methodOf(route), at(route, 'beta', b), accessToken, body);
+    expect(own.ok).toBe(route in PORTAL_ROUTES);
+    expect(own.text).not.toMatch(new RegExp(MARK, 'i'));
     expect(await snapshotOfA()).toBe(before);
   });
 
@@ -689,10 +846,46 @@ describe('a customer', () => {
       expect(`${route} ${response.status}`).toBe(`${route} 401`);
     }
     for (const [route, body] of portalRoutes) {
-      const path = at(route, 'beta', b.ticketId);
       for (const token of [b.owner.accessToken, undefined]) {
-        const response = await t.raw(methodOf(route), path, token, body);
+        const response = await t.raw(methodOf(route), at(route, 'beta', b), token, body);
         expect(`${route} ${response.status}`).toBe(`${route} 401`);
+      }
+    }
+  });
+});
+
+describe('a visitor', () => {
+  it('finds the articles of one organization only', async () => {
+    const paths = [
+      '',
+      '/article-categories',
+      '/articles',
+      '/articles?q=zebra',
+      '/articles?q=article',
+    ];
+    for (const path of paths) {
+      const response = await t.anonymous('get', `/portal/beta${path}`).expect(200);
+      expect(response.text).not.toMatch(new RegExp(MARK, 'i'));
+    }
+    await t.anonymous('get', '/portal/beta/articles/zebra-article').expect(404);
+    await t.anonymous('get', '/portal/zebra/articles/zebra-article').expect(200);
+  });
+
+  it('gets 404 everywhere when the portal is closed or does not exist', async () => {
+    const settings = { settings: { portalEnabled: false } };
+    await t.as(a.owner).patch(`/workspaces/${a.org}`, settings).expect(200);
+    for (const slug of ['zebra', 'nobody']) {
+      for (const route of PUBLIC_PORTAL_ROUTES) {
+        const path = route
+          .split(' ')[1]!
+          .replace(':orgSlug', slug)
+          .replace(':articleSlug', 'zebra-article');
+        const response = await request(t.app())
+          [methodOf(route)](`${API_PREFIX}${path}`)
+          .set('Origin', ORIGIN)
+          .set('X-Deskora-Client', 'web')
+          .send({});
+        expect(`${route} ${response.status}`).toBe(`${route} 404`);
       }
     }
   });
@@ -730,6 +923,12 @@ it('knows every route', () => {
     }),
   );
   expect(actual.sort()).toEqual(
-    [...Object.keys(TENANT_ROUTES), ...Object.keys(PORTAL_ROUTES), ...OTHER_ROUTES].sort(),
+    [
+      ...Object.keys(TENANT_ROUTES),
+      ...Object.keys(PORTAL_ROUTES),
+      ...Object.keys(PORTAL_ROUTES_REFUSED_HERE),
+      ...PUBLIC_PORTAL_ROUTES,
+      ...OTHER_ROUTES,
+    ].sort(),
   );
 });

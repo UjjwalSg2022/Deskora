@@ -23,6 +23,11 @@ const originList = z
   );
 
 const DEV_SECRET_PREFIX = 'dev-only';
+const CLOUDINARY = [
+  'CLOUDINARY_CLOUD_NAME',
+  'CLOUDINARY_API_KEY',
+  'CLOUDINARY_API_SECRET',
+] as const;
 
 const envSchema = z
   .object({
@@ -46,6 +51,11 @@ const envSchema = z
     SMTP_USER: z.string().optional(),
     SMTP_PASS: z.string().optional(),
     MAIL_FROM: z.string().min(3),
+    CLOUDINARY_CLOUD_NAME: z.string().optional(),
+    CLOUDINARY_API_KEY: z.string().optional(),
+    CLOUDINARY_API_SECRET: z.string().optional(),
+    // Where files are kept without Cloudinary. The API and the worker must share it.
+    FILES_DIR: z.string().min(1).default('.files'),
     // z.coerce would read the text "false" as true.
     RUN_WORKER_IN_API: z
       .enum(['true', 'false'])
@@ -61,7 +71,13 @@ const envSchema = z
     message: 'Must differ from JWT_STAFF_SECRET, so a customer token can never pass as staff',
   })
   .superRefine((env, context) => {
-    if (env.NODE_ENV !== 'production') return;
+    const missing = CLOUDINARY.filter((name) => !env[name]);
+    const isProduction = env.NODE_ENV === 'production';
+    if (missing.length > 0 && (isProduction || missing.length < CLOUDINARY.length)) {
+      const message = 'Set all three Cloudinary variables. Production cannot do without them';
+      for (const name of missing) context.addIssue({ code: 'custom', path: [name], message });
+    }
+    if (!isProduction) return;
     for (const name of ['JWT_STAFF_SECRET', 'JWT_PORTAL_SECRET'] as const) {
       if (!env[name].startsWith(DEV_SECRET_PREFIX)) continue;
       const message = 'The example secret cannot be used in production';

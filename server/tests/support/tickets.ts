@@ -101,7 +101,7 @@ export function ticketHelpers(t: ReturnType<typeof useHarness>) {
     await postAsCustomer(customer, ticketId, { body, clientMessageId: randomUUID() });
   };
 
-  /** What the login of Phase 8 will do. No route gives out a customer token yet. */
+  /** Skips the email. The way through it is covered by portal-auth.test.ts. */
   async function signInCustomer(organizationId: string, customerId: string) {
     const customer = { organizationId, customerId };
     const client = { userAgent: undefined, ip: undefined };

@@ -2,6 +2,7 @@ import {
   TICKET_PRIORITIES,
   UNRESOLVED_STATUSES,
   type ListTicketsQuery,
+  type RatingScore,
   type TicketActivityType,
   type TicketPriority,
   type TicketStatus,
@@ -17,6 +18,7 @@ import { isDuplicateKey } from '../../utils/mongo-errors';
 import type { StoredSla } from '../sla/sla-clock';
 import { CounterModel } from './counter.model';
 import { TicketActivityModel, type TicketActivityDocument } from './ticket-activity.model';
+import { TicketRatingModel, type TicketRatingDocument } from './ticket-rating.model';
 import { TicketModel, type TicketDocument, type TicketFields } from './ticket.model';
 
 const FIRST_NUMBER = 1001;
@@ -89,6 +91,47 @@ export const findOwn = (tenant: TenantScope, id: string, customerId: string) =>
   tickets(tenant)
     .findOne({ _id: toId(id), deletedAt: null, customerId: toId(customerId) })
     .exec() as Promise<TicketDocument | null>;
+
+export async function listOwnPage(
+  tenant: TenantScope,
+  customerId: string,
+  { status, page, limit }: { status?: TicketStatus[]; page: number; limit: number },
+): Promise<{ found: TicketDocument[]; total: number }> {
+  const filter = () => ({
+    customerId: toId(customerId),
+    deletedAt: null,
+    ...(status && { status: anyOf(status) }),
+  });
+  const [found, total] = await Promise.all([
+    tickets(tenant)
+      .find(filter())
+      .select('-description')
+      // Not by the last change, because the order would then show when a note was written.
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .exec() as unknown as Promise<TicketDocument[]>,
+    tickets(tenant).count(filter()),
+  ]);
+  return { found, total };
+}
+
+export const addRating = (
+  tenant: TenantScope,
+  fields: {
+    ticketId: Types.ObjectId;
+    customerId: Types.ObjectId;
+    agentId: Types.ObjectId | null | undefined;
+    teamId: Types.ObjectId;
+    score: RatingScore;
+    comment?: string;
+  },
+) => scoped(TicketRatingModel, tenant).create(fields);
+
+export const findRating = (tenant: TenantScope, ticketId: string) =>
+  scoped(TicketRatingModel, tenant)
+    .findOne({ ticketId: toId(ticketId) })
+    .exec() as Promise<TicketRatingDocument | null>;
 
 export type TicketChanges = Partial<
   Record<
@@ -348,12 +391,15 @@ export const listToClose = (now: Date, page: DuePage) =>
 export const listDeletedBefore = (before: Date, page: DuePage) =>
   listDue('retention-purge', { deletedAt: mongoose.trusted({ $lte: before }) }, page);
 
-/** Removes the ticket and its history. Returns false if it is no longer deleted. */
+/** Removes the ticket, its history and its rating. Returns false if it is no longer deleted. */
 export async function erase(tenant: TenantScope, id: string, before: Date): Promise<boolean> {
   const erased = await tickets(tenant).deleteOne({
     _id: toId(id),
     deletedAt: mongoose.trusted({ $lte: before }),
   });
-  if (erased) await activities(tenant).deleteMany({ ticketId: toId(id) });
+  if (erased) {
+    await activities(tenant).deleteMany({ ticketId: toId(id) });
+    await scoped(TicketRatingModel, tenant).deleteMany({ ticketId: toId(id) });
+  }
   return erased;
 }
