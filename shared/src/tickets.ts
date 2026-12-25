@@ -176,6 +176,10 @@ export interface TicketSummary {
   customer: PersonRef;
   createdAt: string;
   updatedAt: string;
+  /** The latest public message. Notes do not count. */
+  lastMessageAt: string | null;
+  /** Messages and notes by other people that the caller has not read. */
+  unreadCount: number;
   deletedAt: string | null;
   version: number;
 }

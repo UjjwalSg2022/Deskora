@@ -10,10 +10,11 @@ import { Pagination } from '../../components/ui/Pagination';
 import { SkeletonRows } from '../../components/ui/Skeleton';
 import { useShortcuts } from '../../hooks/use-shortcuts';
 import { useToast } from '../../hooks/use-toast';
+import { usePolling } from '../live/live-context';
 import { useWorkspace } from '../workspace/workspace-context';
 import { BulkBar } from './BulkBar';
 import { FilterBar } from './FilterBar';
-import { POLLING, useListTicketsQuery, useRestoreTicketMutation } from './ticket-api';
+import { useListTicketsQuery, useRestoreTicketMutation } from './ticket-api';
 import {
   hasFilters,
   readFilters,
@@ -75,7 +76,8 @@ interface TicketListProps {
 }
 
 function TicketList({ filters, onChange }: TicketListProps) {
-  const { data, error, isFetching, refetch } = useListTicketsQuery(toApiParams(filters), POLLING);
+  const polling = usePolling();
+  const { data, error, isFetching, refetch } = useListTicketsQuery(toApiParams(filters), polling);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const container = useRef<HTMLDivElement>(null);
   const tickets = data?.data ?? [];

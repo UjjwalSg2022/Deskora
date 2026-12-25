@@ -1,6 +1,6 @@
 # Frontend
 
-The React app in `client/`. It covers sign-up and login, workspaces, members, teams, categories, tags, customers, tickets and a first dashboard.
+The React app in `client/`. It covers sign-up and login, workspaces, members, teams, categories, tags, customers, tickets with their conversation, and a first dashboard.
 
 ## Structure
 
@@ -23,6 +23,8 @@ Pages load when someone opens them. Colours, shadows and corner sizes are CSS va
 | Access token                 | `session` slice, in memory only                 | Never in `localStorage`, where any script could read it        |
 | Refresh token                | HTTP-only cookie                                | JavaScript cannot read it at all                               |
 | Workspace and ticket filters | The address, such as `?view=mine&priority=high` | Reload, back button and shared links work                      |
+| Unfinished messages          | `drafts` slice, in memory only                  | A look at another ticket does not lose them                    |
+| The live connection          | `features/live/`, one for each tab              | See [conversations.md](conversations.md)                       |
 | What someone types           | React Hook Form, with the schemas of `shared/`  | The same rules and messages as the API                         |
 
 ## A request from start to end
@@ -53,7 +55,7 @@ If the API refuses something, the app reads the permissions again, because the r
 
 ## When two people change one ticket
 
-Every change sends the `version` that was on the screen. If someone else was faster, the API refuses, the page loads the new state and a message says so. The form for subject and description keeps the text, and lets the person decide whether to save it over the other change.
+Open pages show the changes of others live. For two changes in the same moment, every change sends the `version` that was on the screen. If someone else was faster, the API refuses, the page loads the new state and a message says so. The form for subject and description keeps the text, and lets the person decide whether to save it over the other change.
 
 ## Keyboard shortcuts
 
@@ -62,10 +64,16 @@ Every change sends the `version` that was on the screen. If someone else was fas
 | `c`       | Create a ticket              |
 | `j` / `k` | Next / previous ticket       |
 | `a`       | Assign the open ticket to me |
+| `r`       | Reply to the customer        |
+| `n`       | Write an internal note       |
 | `/`       | Search                       |
 | `?`       | Show the shortcuts           |
 
 They rest while someone types or a dialog is open.
+
+## Live updates
+
+Below `LiveProvider`, `useLive()` gives the connection and its state, and `usePolling()` decides how often a query asks by itself: every 5 minutes with a connection, every 30 seconds without. How news reaches the pages is described in [conversations.md](conversations.md).
 
 ## How to add a page
 
@@ -76,15 +84,13 @@ They rest while someone types or a dialog is open.
 
 ## Tests
 
-- **Component tests** (`client/tests`) run the real app with a fake API: forms, protected pages, roles, token refresh, version conflicts, empty and error states.
+- **Component tests** (`client/tests`) run the real app with a fake API: forms, protected pages, roles, token refresh, version conflicts, conversations, live updates, empty and error states.
 - **Browser tests** (`e2e/`) run the built app against the real API, database and inbox. Run them with `pnpm e2e`. They use ports 5174 and 4100 and their own database, so `pnpm dev` can keep running. The first time, run `pnpm e2e:install` to download the browsers. For one browser only: `pnpm e2e --project chromium`.
 
 The browser tests also check the main pages with axe. That finds many accessibility problems, but not all of them.
 
 ## Known limitations
 
-- Pages ask for news every 30 seconds, and only while the tab is in use. Live updates come in Phase 6.
-- The ticket page shows the description and the history. Replies and notes come in Phase 6.
 - Saved by the API but without a screen yet, because nothing uses them before Phases 7 and 8: business hours, closing resolved tickets automatically, the portal switch, categories hidden from the portal, and whether admins may manage SLAs.
 - Agents do not see who the admins are, so an agent can give a ticket to members of its team only.
 - The keyboard shortcuts cannot be turned off yet.

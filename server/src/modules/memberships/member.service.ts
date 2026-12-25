@@ -8,7 +8,9 @@ import {
   type UpdateMemberInput,
 } from '@deskora/shared';
 import { runInTransaction } from '../../config/database';
+import { publish } from '../../events/domain-events';
 import { requirePermission, type TenantContext } from '../../tenancy/tenant-context';
+import type { PresenceStore } from '../../sockets/presence';
 import { AppError } from '../../utils/app-error';
 import * as audit from '../audit-logs/audit-log.service';
 import * as invitations from '../invitations/invitation-records.service';
@@ -24,16 +26,26 @@ const ownerProtected = (message: string) => new AppError('OWNER_PROTECTED', mess
 const teamsOf = (member: MembershipDocument, refs: Map<string, TeamRef>) =>
   member.teamIds.flatMap((id) => refs.get(id.toString()) ?? []);
 
+interface References {
+  teams: Map<string, TeamRef>;
+  online: Set<string>;
+}
+
 const toCard = (
   member: MembershipDocument,
   user: users.UserDocument,
-  refs: Map<string, TeamRef>,
-): MemberCard => ({ id: member.id, name: user.name, teams: teamsOf(member, refs) });
+  refs: References,
+): MemberCard => ({
+  id: member.id,
+  name: user.name,
+  teams: teamsOf(member, refs.teams),
+  presence: refs.online.has(member.id) ? 'online' : 'offline',
+});
 
 const toMember = (
   member: MembershipDocument,
   user: users.UserDocument,
-  refs: Map<string, TeamRef>,
+  refs: References,
 ): Member => ({
   ...toCard(member, user, refs),
   email: user.email,
@@ -46,6 +58,7 @@ const toMember = (
 export async function list(
   tenant: TenantContext,
   query: ListMembersQuery,
+  presence: PresenceStore,
 ): Promise<ApiPage<Member | MemberCard>> {
   const { search = '', role, teamId, status, page, limit } = query;
   const seesEverything = hasPermission(tenant, 'members.manage');
@@ -60,10 +73,15 @@ export async function list(
     status: seesEverything ? status : 'active',
   });
   const byUser = new Map(members.map((member) => [member.userId.toString(), member]));
-  const [found, refs] = await Promise.all([
+  const [found, teamRefs] = await Promise.all([
     users.searchPage([...byUser.keys()], { search, includeEmail: seesEverything, page, limit }),
     teams.listRefs(tenant),
   ]);
+  const online = await presence.findOnline(
+    tenant.organizationId,
+    found.users.flatMap((user) => byUser.get(user.id)?.id ?? []),
+  );
+  const refs = { teams: teamRefs, online };
 
   const present = seesEverything ? toMember : toCard;
   return {
@@ -79,6 +97,9 @@ export async function list(
     },
   };
 }
+
+const publishAccessChange = ({ organizationId }: TenantContext, id: string) =>
+  publish('members.access_changed', { organizationId, membershipIds: [id] });
 
 /** The checks shared by changing and removing someone. */
 async function findManageable(tenant: TenantContext, id: string): Promise<MembershipDocument> {
@@ -103,6 +124,7 @@ export async function update(
   tenant: TenantContext,
   id: string,
   input: UpdateMemberInput,
+  presence: PresenceStore,
 ): Promise<Member> {
   if (input.role === 'admin') requirePermission(tenant, 'members.manage_admins');
 
@@ -130,6 +152,7 @@ export async function update(
     const lostPower = status === 'suspended' || (before.role === 'admin' && role === 'agent');
     if (lostPower) await invitations.revokeAllBy(tenant, id);
 
+    publishAccessChange(tenant, id);
     const target = { type: 'member' as const, id, label: await nameOf(after) };
     if (role !== before.role) {
       const changes = [{ field: 'role', from: before.role, to: role }];
@@ -149,12 +172,13 @@ export async function update(
     return after;
   });
 
-  const [user, refs] = await Promise.all([
+  const [user, teamRefs, online] = await Promise.all([
     users.findById(updated.userId.toString()),
     teams.listRefs(tenant),
+    presence.findOnline(tenant.organizationId, [id]),
   ]);
   if (!user) throw notFound();
-  return toMember(updated, user, refs);
+  return toMember(updated, user, { teams: teamRefs, online });
 }
 
 /** The record stays, because old messages and history point to it. */
@@ -168,6 +192,7 @@ async function endMembership(
   await repository.update(tenant, id, { status: 'removed', teamIds: [], removedAt: new Date() });
   await invitations.revokeAllBy(tenant, id);
   await tickets.releaseFrom(tenant, id);
+  publishAccessChange(tenant, id);
   await audit.record(tenant, {
     action,
     target: { type: 'member', id, label: await nameOf(member) },

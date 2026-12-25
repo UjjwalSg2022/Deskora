@@ -4,7 +4,9 @@ import {
   type TicketDetail,
   type TicketSummary,
 } from '@deskora/shared';
-import type { TenantScope } from '../../tenancy/tenant-context';
+import { staffActor } from '../../tenancy/history-fields';
+import type { TenantContext, TenantScope } from '../../tenancy/tenant-context';
+import * as messages from '../conversations/message-records.service';
 import * as customers from '../customers/customer-records.service';
 import * as memberships from '../memberships/membership.service';
 import * as taxonomy from '../taxonomy/taxonomy-records.service';
@@ -35,13 +37,18 @@ export async function findStaffNames(
 }
 
 /** Loads everything that a list of tickets refers to, with one query for each collection. */
-async function loadReferences(tenant: TenantScope, tickets: TicketDocument[]) {
-  const [categories, tags, teamList, staff, customerList] = await Promise.all([
+async function loadReferences(tenant: TenantContext, tickets: TicketDocument[]) {
+  const [categories, tags, teamList, staff, customerList, unread] = await Promise.all([
     taxonomy.findCategories(tenant, unique(tickets.map((ticket) => ticket.categoryId))),
     taxonomy.findTags(tenant, unique(tickets.flatMap((ticket) => ticket.tagIds))),
     teams.findByIds(tenant, unique(tickets.map((ticket) => ticket.assignedTeamId))),
     findStaffNames(tenant, unique(tickets.map((ticket) => ticket.assignedAgentId))),
     customers.findByIds(tenant, unique(tickets.map((ticket) => ticket.customerId))),
+    messages.countUnread(
+      tenant,
+      staffActor(tenant),
+      tickets.map((ticket) => ticket.id),
+    ),
   ]);
   return {
     categories: byId(categories),
@@ -49,6 +56,7 @@ async function loadReferences(tenant: TenantScope, tickets: TicketDocument[]) {
     teams: byId(teamList),
     staff,
     customers: byId(customerList),
+    unread,
   };
 }
 type References = Awaited<ReturnType<typeof loadReferences>>;
@@ -74,20 +82,25 @@ function toSummary(ticket: TicketDocument, references: References): TicketSummar
     customer: { id: customerId, name: references.customers.get(customerId)?.name ?? 'Unknown' },
     createdAt: ticket.createdAt.toISOString(),
     updatedAt: ticket.updatedAt.toISOString(),
+    lastMessageAt: ticket.lastMessageAt?.toISOString() ?? null,
+    unreadCount: references.unread.get(ticket.id) ?? 0,
     deletedAt: ticket.deletedAt?.toISOString() ?? null,
     version: ticket.version,
   };
 }
 
 export async function toSummaries(
-  tenant: TenantScope,
+  tenant: TenantContext,
   tickets: TicketDocument[],
 ): Promise<TicketSummary[]> {
   const references = await loadReferences(tenant, tickets);
   return tickets.map((ticket) => toSummary(ticket, references));
 }
 
-export async function toDetail(tenant: TenantScope, ticket: TicketDocument): Promise<TicketDetail> {
+export async function toDetail(
+  tenant: TenantContext,
+  ticket: TicketDocument,
+): Promise<TicketDetail> {
   const references = await loadReferences(tenant, [ticket]);
   const summary = toSummary(ticket, references);
   const customer = references.customers.get(summary.customer.id);

@@ -10,6 +10,7 @@ import {
   type CreateTicketInput,
   type ListActivityQuery,
   type ListTicketsQuery,
+  type MessageType,
   type TicketActivity,
   type TicketActivityType,
   type TicketCounts,
@@ -19,13 +20,18 @@ import {
   type UpdateTicketInput,
 } from '@deskora/shared';
 import { runInTransaction } from '../../config/database';
-import { staffActor } from '../../tenancy/history-fields';
+import { staffActor, type Actor } from '../../tenancy/history-fields';
 import { toId } from '../../tenancy/scoped';
-import { requirePermission, type TenantContext } from '../../tenancy/tenant-context';
+import type { CustomerContext } from '../../tenancy/customer-context';
+import {
+  requirePermission,
+  type TenantContext,
+  type TenantScope,
+} from '../../tenancy/tenant-context';
+import { decodeCursor, toCursorPage } from '../../utils/cursor';
 import { AppError } from '../../utils/app-error';
 import { changesBetween, type Change } from '../../utils/changes';
 import { isDuplicateKey } from '../../utils/mongo-errors';
-import { isObjectId } from '../../utils/object-id';
 import * as audit from '../audit-logs/audit-log.service';
 import * as customers from '../customers/customer-records.service';
 import * as memberships from '../memberships/membership.service';
@@ -40,6 +46,9 @@ import { findStaffNames, toDetail, toSummaries } from './ticket.view';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MINUTE_MS = 60_000;
 
+const minutesBetween = (from: Date, to: Date) =>
+  Math.round((to.getTime() - from.getTime()) / MINUTE_MS);
+
 /** The same answer for a ticket that does not exist and one outside the agent's teams. */
 const notFound = () => new AppError('NOT_FOUND', 'This ticket does not exist.');
 const versionConflict = () =>
@@ -53,20 +62,23 @@ const targetOf = (ticket: TicketDocument) => ({
   label: `#${ticket.number}`,
 });
 
+const addActivityBy = (
+  scope: TenantScope,
+  actor: Actor,
+  ticket: TicketDocument,
+  type: TicketActivityType,
+  changes: Change[],
+) =>
+  repository.addActivities(scope, [
+    { ticketId: ticket._id, type, actor, ...(changes.length > 0 && { changes }) },
+  ]);
+
 const addActivity = (
   tenant: TenantContext,
   ticket: TicketDocument,
   type: TicketActivityType,
   changes: Change[] = [],
-) =>
-  repository.addActivities(tenant, [
-    {
-      ticketId: ticket._id,
-      type,
-      actor: staffActor(tenant),
-      ...(changes.length > 0 && { changes }),
-    },
-  ]);
+) => addActivityBy(tenant, staffActor(tenant), ticket, type, changes);
 
 /** Bulk actions have no version: they apply to whatever the ticket is now. */
 type Versioned<T> = Omit<T, 'version'> & { version?: number };
@@ -84,12 +96,13 @@ async function open(
 }
 
 async function save(
-  tenant: TenantContext,
+  tenant: TenantScope,
   ticket: TicketDocument,
-  changes: Parameters<typeof repository.update>[2],
+  changes: repository.TicketChanges,
 ): Promise<TicketDocument> {
   const saved = await repository.update(tenant, ticket, changes);
   if (!saved) throw versionConflict();
+  records.publishChange(tenant, ticket, saved);
   return saved;
 }
 
@@ -214,6 +227,7 @@ export async function create(
         createdBy: staffActor(tenant),
       });
       await addActivity(tenant, ticket, 'created');
+      records.publishChange(tenant, null, ticket);
       return ticket;
     });
 
@@ -324,11 +338,14 @@ async function assign(
   });
 }
 
+/** Both staff and customers know where tickets without a team go. */
+type InDefaultTeam = Pick<TenantContext, 'organizationId' | 'defaultTeamId'>;
+
 /**
  * A ticket that comes back into the queue may point to a team that was archived, or to an
  * agent who has left. Then it goes to the default team, without an agent.
  */
-async function currentAssignment(tenant: TenantContext, ticket: TicketDocument) {
+async function currentAssignment(tenant: InDefaultTeam, ticket: TicketDocument) {
   const oldTeamId = ticket.assignedTeamId.toString();
   const team = await teams.findActive(tenant, oldTeamId);
   const assignedTeamId = team ? oldTeamId : tenant.defaultTeamId;
@@ -356,14 +373,16 @@ async function fieldsFor(tenant: TenantContext, ticket: TicketDocument, to: Tick
     resolvedAt: now,
     resolvedAgentId: ticket.assignedAgentId,
     resolvedTeamId: ticket.assignedTeamId,
-    'metrics.resolutionMinutes': Math.round(
-      (now.getTime() - ticket.createdAt.getTime()) / MINUTE_MS,
-    ),
+    'metrics.resolutionMinutes': minutesBetween(ticket.createdAt, now),
     autoCloseAt: new Date(now.getTime() + autoCloseDays * DAY_MS),
   };
 }
 
-async function reopen(tenant: TenantContext, ticket: TicketDocument): Promise<TicketDocument> {
+async function reopen(
+  tenant: InDefaultTeam,
+  actor: Actor,
+  ticket: TicketDocument,
+): Promise<TicketDocument> {
   const { fields, changes } = await currentAssignment(tenant, ticket);
   const saved = await save(tenant, ticket, {
     status: 'open',
@@ -373,7 +392,7 @@ async function reopen(tenant: TenantContext, ticket: TicketDocument): Promise<Ti
     reopenCount: ticket.reopenCount + 1,
     ...fields,
   });
-  await addActivity(tenant, ticket, 'reopened', [
+  await addActivityBy(tenant, actor, ticket, 'reopened', [
     { field: 'status', from: ticket.status, to: 'open' },
     ...changes,
   ]);
@@ -396,7 +415,9 @@ async function changeStatus(
     if (status === 'in_progress' && !ticket.assignedAgentId) {
       throw new AppError('ASSIGNEE_REQUIRED', 'Assign the ticket before work on it starts.');
     }
-    if (ticket.status === 'resolved' && status === 'open') return reopen(tenant, ticket);
+    if (ticket.status === 'resolved' && status === 'open') {
+      return reopen(tenant, staffActor(tenant), ticket);
+    }
 
     const fields = await fieldsFor(tenant, ticket, status);
     const saved = await save(tenant, ticket, { status, ...fields });
@@ -405,6 +426,52 @@ async function changeStatus(
     ]);
     return saved;
   });
+}
+
+export const requireVisible = (tenant: TenantContext, id: string): Promise<TicketDocument> =>
+  open(tenant, id, undefined);
+
+/** The same answer for a ticket of another customer and one that does not exist. */
+export async function requireOwn(customer: CustomerContext, id: string): Promise<TicketDocument> {
+  const ticket = await repository.findOwn(customer, id, customer.customerId);
+  if (!ticket) throw notFound();
+  return ticket;
+}
+
+/**
+ * What a new message does to its ticket. Call it inside the transaction that saves the
+ * message, with the ticket read there. Returns the time of the message.
+ */
+export async function receiveMessage(
+  scope: InDefaultTeam,
+  ticket: TicketDocument,
+  { type, actor }: { type: MessageType; actor: Actor },
+): Promise<Date> {
+  refuseClosed(ticket);
+  const now = new Date();
+  const isFirstResponse =
+    type === 'public' && actor.kind === 'staff' && ticket.firstRespondedAt === null;
+  const touched = await repository.touch(scope, ticket.id, {
+    // Also for a note, so that nobody can close the ticket at the same moment.
+    updatedAt: now,
+    ...(type === 'public' && { lastMessageAt: now, lastMessageBy: actor.kind }),
+    ...(isFirstResponse && {
+      firstRespondedAt: now,
+      'metrics.firstResponseMinutes': minutesBetween(ticket.createdAt, now),
+    }),
+  });
+
+  // Pending waits for the customer, and an answer to a resolved ticket means it is not solved.
+  if (actor.kind === 'customer' && ticket.status === 'resolved') {
+    await reopen(scope, actor, touched);
+  } else if (actor.kind === 'customer' && ticket.status === 'pending') {
+    await save(scope, touched, { status: 'open' });
+    const changes = [{ field: 'status', from: 'pending', to: 'open' }];
+    await addActivityBy(scope, actor, ticket, 'status_changed', changes);
+  } else {
+    records.publishChange(scope, ticket, touched);
+  }
+  return now;
 }
 
 async function softDelete(tenant: TenantContext, id: string): Promise<void> {
@@ -511,18 +578,6 @@ export async function bulk(
   return results;
 }
 
-const encodeCursor = ({ createdAt, id }: repository.ActivityPosition) =>
-  Buffer.from(`${createdAt.getTime()}.${id}`).toString('base64url');
-
-function decodeCursor(cursor: string): repository.ActivityPosition {
-  const [time, id] = Buffer.from(cursor, 'base64url').toString().split('.');
-  const createdAt = new Date(Number(time));
-  if (!isObjectId(id) || Number.isNaN(createdAt.getTime())) {
-    throw invalidField('cursor', 'This cursor is not valid.');
-  }
-  return { createdAt, id };
-}
-
 export async function listActivity(
   tenant: TenantContext,
   id: string,
@@ -532,14 +587,11 @@ export async function listActivity(
   const after = cursor ? decodeCursor(cursor) : undefined;
   // One more than asked for shows whether there is a next part.
   const found = await repository.listActivities(tenant, id, { after, limit: limit + 1 });
-  const items = found.slice(0, limit);
+  const { items, meta } = toCursorPage(found, limit);
   const staffIds = items.flatMap(({ actor }) =>
     actor.kind === 'staff' && actor.id ? [actor.id.toString()] : [],
   );
   const names = await findStaffNames(tenant, [...new Set(staffIds)]);
-
-  const last = items.at(-1);
-  const hasMore = found.length > limit;
   return {
     data: items.map(({ id: activityId, type, actor, changes, createdAt }) => ({
       id: activityId,
@@ -556,9 +608,6 @@ export async function listActivity(
       })),
       createdAt: createdAt.toISOString(),
     })),
-    meta: {
-      nextCursor: hasMore && last ? encodeCursor({ createdAt: last.createdAt, id: last.id }) : null,
-      hasMore,
-    },
+    meta,
   };
 }

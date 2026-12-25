@@ -17,10 +17,13 @@ declare global {
 
 const unauthenticated = () => new AppError('UNAUTHENTICATED', 'Please log in to continue.');
 
+export const bearerToken = (req: Pick<Request, 'get'>): string | undefined =>
+  /^Bearer (\S+)$/i.exec(req.get('Authorization') ?? '')?.[1];
+
 /** The token proves who is asking. The session lookup makes logout take effect at once. */
 export function authenticate(accessTokens: AccessTokens): RequestHandler {
   return async (req, _res, next) => {
-    const token = /^Bearer (\S+)$/i.exec(req.get('Authorization') ?? '')?.[1];
+    const token = bearerToken(req);
     const claims = token && (await accessTokens.verify(token));
     if (!claims || !(await sessions.isActive(claims.sessionId, claims.userId))) {
       throw unauthenticated();

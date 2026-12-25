@@ -20,6 +20,20 @@ test('the main pages have no detectable accessibility problems', async ({ page }
   await signUp(page, 'Asha');
   const app = await createWorkspace(page, 'Acme');
   await createTicket(page, app, { subject: 'Invoice is wrong', customer: 'Meera Shah' });
+  await page.getByLabel('Your reply').fill('Hello, **this** is a [link](https://example.com).');
+  await page.getByRole('button', { name: 'Send reply' }).click();
+  await page.getByRole('button', { name: 'Internal note' }).click();
+  await page.getByLabel('Your internal note').fill('Only for the team.');
+  await page.getByRole('button', { name: 'Save note' }).click();
+  await expect(page.getByRole('log')).toContainText('Only for the team.');
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect
+    .soft(
+      violations.map(({ id, nodes }) => `${id}: ${nodes[0]?.html}`),
+      'note',
+    )
+    .toEqual([]);
+
   await check(`${app}/dashboard`, 'Dashboard');
   await check(`${app}/tickets`, 'Tickets');
   await check(`${app}/tickets/1001`, '#1001 Invoice is wrong');

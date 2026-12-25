@@ -102,7 +102,7 @@ describe('switching the workspace', () => {
             ok(me('agent', { workspaces: [acme, beta], activeWorkspaceId: beta.id })),
           ),
         );
-        return ok({ accessToken: tokenFor(ASHA.id, 'beta'), activeWorkspaceId: beta.id });
+        return ok({ accessToken: tokenFor(ASHA.id, { note: 'beta' }), activeWorkspaceId: beta.id });
       }),
     );
     openApp('/app/beta/tickets');

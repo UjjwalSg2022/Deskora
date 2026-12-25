@@ -9,6 +9,7 @@ import { signedIn, signedOut, type SessionState } from '../features/auth/session
 import { hasCode, toApiError, type ApiError } from './api-error';
 
 const apiOrigin = (import.meta.env.VITE_API_URL as string | undefined) || window.location.origin;
+export const socketOrigin = (import.meta.env.VITE_SOCKET_URL as string | undefined) || apiOrigin;
 
 const SESSION_OVER = ['REFRESH_INVALID', 'REFRESH_REUSED'] as const;
 

@@ -85,7 +85,7 @@ TicketSummary  id, number, subject, status, priority, category, tags, team, assi
 TicketDetail   TicketSummary + description, customer { id, name, email, company },
                channel, attachments, rating, resolvedAt, closedAt, reopenCount,
                allowedTransitions
-               Phase 6 adds unreadCount and lastMessageAt, Phase 7 sla, Phase 8 attachments
+               Phase 7 adds sla, Phase 8 attachments
                and rating
 Message        id, ticketId, type, author { kind, id, name }, body, attachments,
                clientMessageId, createdAt
@@ -96,8 +96,8 @@ Article        id, title, slug, excerpt, body, category, status, visibility,
 
 PortalTicket   id, number, subject, description, status, category, agentName,
                unreadCount, attachments, rating, canReply, canRate,
-               createdAt, updatedAt
-PortalMessage  id, author { kind, name }, body, attachments, clientMessageId, createdAt
+               createdAt, lastMessageAt (not updatedAt, which internal notes also move)
+PortalMessage  id, ticketId, author { kind, name }, body, attachments, clientMessageId, createdAt
 ```
 
 Agents who call the member list get only `id`, `name`, `teams` and `presence`. The portal shapes are built from an allow-list, so a new internal field cannot reach customers by accident.
@@ -158,7 +158,7 @@ For every `/workspaces/:id/...` route, `:id` must equal the organization in the 
 - Changing, inviting or removing an admin also needs `members.manage_admins`.
 - When the invited email already has an account, that person must be signed in to accept.
 - Accepting returns the same body as login, opened in the new workspace. New people also get the refresh cookie.
-- The member list leaves out removed members unless `status=removed` is asked for. `presence` is added in Phase 6.
+- The member list leaves out removed members unless `status=removed` is asked for.
 - An ID in a body that is not in this workspace returns 422, whether or not it exists elsewhere.
 - An admin who becomes an agent and has no team is put in the default team.
 - One-time tokens are sent in the body, so they do not end up in server logs.
@@ -210,7 +210,7 @@ Staff cannot change a customer’s email, because that would hand the account to
 | DELETE `/tickets/:id` | `tickets.delete` | None | 204; can be restored for 30 days | None |
 | POST `/tickets/:id/restore` | `tickets.delete` | None | 200 TicketDetail | 409 `NOT_DELETED` |
 | GET `/tickets/:id/activity` | `tickets.read` | `cursor?`, `limit?` | 200 activity list | None |
-| POST `/tickets/:id/read` | `messages.read` | None; from Phase 6 | 204 | None |
+| POST `/tickets/:id/read` | `messages.read` | None | 204 | None |
 
 **Filters for `GET /tickets`**
 

@@ -2,14 +2,14 @@
 
 Deskora is a multi-tenant customer support platform: tickets, real-time conversations, SLAs, a knowledge base and reports, with strict separation between organizations.
 
-**Status: Phase 5 of 12, screens.** People can sign up, create a workspace, invite colleagues, and create, find, assign and close tickets in the browser. Each workspace's data stays apart. Replies and live updates come in Phase 6. The full plan is in [docs/blueprint](docs/blueprint/00-overview.md).
+**Status: Phase 6 of 12, conversations.** People can sign up, create a workspace, invite colleagues, and work on tickets in the browser: reply, write internal notes, and see new messages, typing and changes live. Each workspace's data stays apart. SLAs and notifications come in Phase 7, and the customer portal in Phase 8. The full plan is in [docs/blueprint](docs/blueprint/00-overview.md).
 
 ## Stack
 
 | Part      | Technology                                                                                                 |
 | --------- | ---------------------------------------------------------------------------------------------------------- |
 | `client/` | React 19, Vite, Tailwind CSS 4, Redux Toolkit with RTK Query, React Router, React Hook Form, Radix, Motion |
-| `server/` | Node.js 24, Express 5, MongoDB with Mongoose, Redis, Zod, Argon2id, Pino                                   |
+| `server/` | Node.js 24, Express 5, Socket.io, MongoDB with Mongoose, Redis, Zod, Argon2id, Pino                        |
 | `shared/` | Input rules, permission matrix, error codes and response types used by both                                |
 | `e2e/`    | Browser tests with Playwright and axe                                                                      |
 | Tests     | Vitest, Supertest, React Testing Library, MSW                                                              |
@@ -33,7 +33,9 @@ pnpm dev
 
 **Try it:** sign up at http://localhost:5173 with any address, such as `you@example.com`. Open the confirmation email in Mailpit, create a workspace, invite a second address, and open that invitation in a private window. No real email is sent.
 
-The demos show the API without the screens. Keep `pnpm dev` running and run `pnpm demo:tickets` in a second terminal. That takes one ticket from creation to closing, tries the mistakes that Deskora refuses, and prints each request with its answer. `pnpm demo:workspaces` does the same for two companies that cannot reach each other, and `pnpm demo:auth` for sign-up, sessions and passwords.
+**Try a conversation:** open a ticket in the browser. In a second terminal, run `pnpm demo:customer <workspace address> <ticket number>`, for example `pnpm demo:customer acme 1001`. Whatever you write there arrives as a message from the customer, and your replies appear in the terminal. Internal notes do not.
+
+The demos show the API without the screens. Keep `pnpm dev` running and run `pnpm demo:tickets` in a second terminal. That takes one ticket from creation to closing, tries the mistakes that Deskora refuses, and prints each request with its answer. `pnpm demo:conversations` shows a conversation from both sides, `pnpm demo:workspaces` does the same for two companies that cannot reach each other, and `pnpm demo:auth` for sign-up, sessions and passwords.
 
 ## Commands
 
@@ -46,6 +48,8 @@ The demos show the API without the screens. Keep `pnpm dev` running and run `pnp
 | `pnpm demo:auth`               | Walks through the authentication API and prints every step                                                     |
 | `pnpm demo:workspaces`         | Walks through workspaces, invitations, roles and isolation                                                     |
 | `pnpm demo:tickets`            | Walks through the life of a ticket                                                                             |
+| `pnpm demo:conversations`      | Walks through replies, notes and live updates, from both sides                                                 |
+| `pnpm demo:customer acme 1001` | Lets you be the customer of a ticket, in the terminal                                                          |
 | `pnpm migrate:categories`      | Adds starter categories to workspaces from before Phase 4                                                      |
 | `pnpm check`                   | Format, lint, types, tests and build: the same checks as CI, except the browser tests and the dependency audit |
 | `pnpm format`                  | Formats every file                                                                                             |
@@ -58,21 +62,23 @@ Tests use the `deskora_test` database and Redis index 1, so they never touch dev
 
 The server checks these at startup and stops with a list of problems if any are wrong.
 
-| Variable                 | Required   | Meaning                                                                           |
-| ------------------------ | ---------- | --------------------------------------------------------------------------------- |
-| `NODE_ENV`               | Yes        | `development`, `test` or `production`                                             |
-| `PORT`                   | No, 4000   | API port                                                                          |
-| `LOG_LEVEL`              | No, `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`                    |
-| `ALLOWED_ORIGINS`        | Yes        | Comma-separated websites that may call the API from a browser                     |
-| `MONGODB_URI`            | Yes        | Must point to a replica set, because transactions need one                        |
-| `REDIS_URL`              | Yes        | `redis://` or `rediss://`                                                         |
-| `APP_URL`                | Yes        | Address of the web app. Links in emails start with it                             |
-| `JWT_STAFF_SECRET`       | Yes        | Signs access tokens. At least 32 characters; production refuses the example value |
-| `SMTP_HOST`              | Yes        | Mail server                                                                       |
-| `SMTP_PORT`              | No, 587    | Mail server port                                                                  |
-| `SMTP_USER`, `SMTP_PASS` | No         | Mail server login. Set both or neither                                            |
-| `MAIL_FROM`              | Yes        | Sender, such as `Deskora <no-reply@example.com>`                                  |
-| `VITE_API_URL`           | No         | Client only. Leave empty to use the same origin                                   |
+| Variable                 | Required   | Meaning                                                                            |
+| ------------------------ | ---------- | ---------------------------------------------------------------------------------- |
+| `NODE_ENV`               | Yes        | `development`, `test` or `production`                                              |
+| `PORT`                   | No, 4000   | API port                                                                           |
+| `LOG_LEVEL`              | No, `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`                     |
+| `ALLOWED_ORIGINS`        | Yes        | Comma-separated websites that may call the API from a browser                      |
+| `MONGODB_URI`            | Yes        | Must point to a replica set, because transactions need one                         |
+| `REDIS_URL`              | Yes        | `redis://` or `rediss://`                                                          |
+| `APP_URL`                | Yes        | Address of the web app. Links in emails start with it                              |
+| `JWT_STAFF_SECRET`       | Yes        | Signs access tokens. At least 32 characters; production refuses the example value  |
+| `JWT_PORTAL_SECRET`      | Yes        | Signs the access tokens of customers. Same rules, and it must be a different value |
+| `SMTP_HOST`              | Yes        | Mail server                                                                        |
+| `SMTP_PORT`              | No, 587    | Mail server port                                                                   |
+| `SMTP_USER`, `SMTP_PASS` | No         | Mail server login. Set both or neither                                             |
+| `MAIL_FROM`              | Yes        | Sender, such as `Deskora <no-reply@example.com>`                                   |
+| `VITE_API_URL`           | No         | Client only. Leave empty to use the same origin                                    |
+| `VITE_SOCKET_URL`        | No         | Client only. Where live updates connect to. Leave empty to use `VITE_API_URL`      |
 
 `.env` files are ignored by Git. Only the `.env.example` files are committed, and they hold no secrets.
 
@@ -82,6 +88,7 @@ The server checks these at startup and stops with a list of problems if any are 
 - [Authentication](docs/authentication.md): how sign-in works and why
 - [Workspaces and tenant isolation](docs/workspaces.md): how companies are kept apart, and how to add a tenant collection
 - [Tickets](docs/tickets.md): lifecycle, assignment, visibility and history
+- [Conversations and live updates](docs/conversations.md): messages, notes, sockets, unread, typing and presence
 - [Frontend](docs/frontend.md): how the screens are built, sessions, roles and shortcuts
 - [Blueprint](docs/blueprint/00-overview.md): requirements, permissions, database, API and delivery plan
 - [Decisions](docs/decisions)

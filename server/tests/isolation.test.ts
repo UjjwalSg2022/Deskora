@@ -1,5 +1,6 @@
 import type { BulkTicketResult, Customer, Permission, Tag, TicketDetail } from '@deskora/shared';
 import { SignJWT } from 'jose';
+import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { featureRoutes } from '../src/app';
@@ -15,6 +16,7 @@ import {
   type Person,
   type World,
 } from './support/harness';
+import { ticketHelpers } from './support/tickets';
 
 /**
  * Proves that one organization cannot reach another. Organization A holds secrets. For
@@ -23,6 +25,7 @@ import {
  * A new route fails the last test here until it is added to one of these two lists.
  */
 const t = useHarness();
+const h = ticketHelpers(t);
 
 /** Every name in organization A contains this, so a leak is easy to find in a response. */
 const MARK = 'Zebra';
@@ -46,6 +49,8 @@ interface TenantRoute {
   /** A request about B itself, which must succeed without showing anything of A. */
   own?: () => [path: string, body?: object];
 }
+
+const SPY_MESSAGE = { body: 'Spy', clientMessageId: '3f0c8f5e-6d8b-4a51-9f0e-0d6c1a2b3c4d' };
 
 const TENANT_ROUTES: Record<string, TenantRoute> = {
   'GET /workspaces/:workspaceId': {
@@ -301,6 +306,32 @@ const TENANT_ROUTES: Record<string, TenantRoute> = {
     attacks: () => [[`/tickets/${a.ticketId}/activity`]],
     own: () => [`/tickets/${b.ticketId}/activity`],
   },
+  'GET /tickets/:ticketId/messages': {
+    permission: 'messages.read',
+    attacks: () => [[`/tickets/${a.ticketId}/messages`]],
+    own: () => [`/tickets/${b.ticketId}/messages`],
+  },
+  'POST /tickets/:ticketId/messages': {
+    permission: 'messages.reply',
+    attacks: () => [
+      [`/tickets/${a.ticketId}/messages`, { ...SPY_MESSAGE, type: 'public' }],
+      [`/tickets/${a.ticketId}/messages`, { ...SPY_MESSAGE, type: 'internal_note' }],
+    ],
+    // The ID of a message that A already has. Both can use it.
+    own: () => [`/tickets/${b.ticketId}/messages`, { ...SPY_MESSAGE, type: 'public' }],
+  },
+  'POST /tickets/:ticketId/read': {
+    permission: 'messages.read',
+    attacks: () => [[`/tickets/${a.ticketId}/read`]],
+    own: () => [`/tickets/${b.ticketId}/read`],
+  },
+};
+
+/** For customers. The test below calls each one as a customer of B and as staff. */
+const PORTAL_ROUTES: Record<string, object | undefined> = {
+  'GET /portal/:orgSlug/tickets/:ticketId/messages': undefined,
+  'POST /portal/:orgSlug/tickets/:ticketId/messages': SPY_MESSAGE,
+  'POST /portal/:orgSlug/tickets/:ticketId/read': undefined,
 };
 
 /** Routes that do not work inside one workspace. Other tests cover them. */
@@ -364,13 +395,18 @@ async function createFixture(name: string, slug: string): Promise<Fixture> {
       assignedAgentId: agent.id,
     })
     .expect(201);
+  const { id: ticketId } = dataOf<TicketDetail>(ticket);
+  for (const type of ['public', 'internal_note']) {
+    const message = { type, body: `${name} ${type}`, clientMessageId: randomUUID() };
+    await owner.post(`/tickets/${ticketId}/messages`, message).expect(201);
+  }
   return {
     ...world,
     ...ids,
     agent,
     teamId: team.id,
     invitationId: dataOf<{ id: string }>(invitation).id,
-    ticketId: dataOf<TicketDetail>(ticket).id,
+    ticketId,
   };
 }
 
@@ -547,6 +583,47 @@ describe('the workspace in the token', () => {
   });
 });
 
+describe('a customer', () => {
+  const portalRoutes = Object.entries(PORTAL_ROUTES);
+  const at = (route: string, slug: string, ticketId: string) =>
+    route.split(' ')[1]!.replace(':orgSlug', slug).replace(':ticketId', ticketId);
+
+  it.each(portalRoutes)('of B gets nothing of A from %s', async (route, body) => {
+    const { accessToken } = await h.signInCustomer(b.org, b.customerId);
+    const before = await snapshotOfA();
+    const attacks = [
+      at(route, 'beta', a.ticketId),
+      at(route, 'zebra', a.ticketId),
+      at(route, 'zebra', b.ticketId),
+      at(route, 'nobody', b.ticketId),
+    ];
+    for (const path of attacks) {
+      const response = await t.raw(methodOf(route), path, accessToken, body);
+      expect(`${path} ${response.status}`).toBe(`${path} 404`);
+      expect(response.text).not.toMatch(new RegExp(MARK, 'i'));
+    }
+    expect(
+      (await t.raw(methodOf(route), at(route, 'beta', b.ticketId), accessToken, body)).ok,
+    ).toBe(true);
+    expect(await snapshotOfA()).toBe(before);
+  });
+
+  it('cannot use any staff route, and staff cannot use the portal', async () => {
+    const customer = await h.signInCustomer(b.org, b.customerId);
+    for (const [route] of routes) {
+      const response = await t.raw(methodOf(route), fill(route, b), customer.accessToken);
+      expect(`${route} ${response.status}`).toBe(`${route} 401`);
+    }
+    for (const [route, body] of portalRoutes) {
+      const path = at(route, 'beta', b.ticketId);
+      for (const token of [b.owner.accessToken, undefined]) {
+        const response = await t.raw(methodOf(route), path, token, body);
+        expect(`${route} ${response.status}`).toBe(`${route} 401`);
+      }
+    }
+  });
+});
+
 describe('roles', () => {
   it('get 403 on exactly the routes that the matrix denies them', async () => {
     const admin = await t.join(b, 'admin');
@@ -578,5 +655,7 @@ it('knows every route', () => {
         .map((method) => `${method.toUpperCase()} ${path}`);
     }),
   );
-  expect(actual.sort()).toEqual([...Object.keys(TENANT_ROUTES), ...OTHER_ROUTES].sort());
+  expect(actual.sort()).toEqual(
+    [...Object.keys(TENANT_ROUTES), ...Object.keys(PORTAL_ROUTES), ...OTHER_ROUTES].sort(),
+  );
 });

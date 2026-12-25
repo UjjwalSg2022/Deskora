@@ -289,7 +289,7 @@ History shown to staff on the ticket. It cannot be edited.
 | `type` | `public`, `internal_note` | Yes | Customers can only write `public` |
 | `author` | Actor | Yes |  |
 | `body` | String | Yes | 1 to 10,000 characters of Markdown; raw HTML is not rendered |
-| `attachmentIds` | List of ObjectId | Yes | Up to 5 |
+| `attachmentIds` | List of ObjectId | Yes | Up to 5; from Phase 8 |
 | `clientMessageId` | String (UUID) | Yes | Makes retries safe |
 
 - **Indexes:** `{ organizationId, ticketId, createdAt, _id }`; `{ organizationId, ticketId, type, createdAt }`; unique `{ organizationId, ticketId, author.id, clientMessageId }`.
@@ -303,7 +303,7 @@ How far each person has read. Unread count is the number of newer messages by ot
 | --- | --- | --- | --- |
 | `ticketId` | ObjectId, `tickets` | Yes |  |
 | `reader` | Actor | Yes |  |
-| `lastReadAt` | Date | Yes | Only moves forward |
+| `lastReadAt` | Date | Yes | `createdAt` of the newest message that was read; only moves forward |
 
 - **Indexes:** unique `{ organizationId, ticketId, reader.kind, reader.id }`; `{ organizationId, reader.id }`.
 

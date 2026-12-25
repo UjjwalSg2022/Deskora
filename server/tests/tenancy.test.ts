@@ -106,14 +106,24 @@ describe('scoped repository', () => {
 });
 
 it('guards every model that has an organizationId', () => {
-  const owned = Object.values(mongoose.models).filter((model) =>
-    model.schema.path('organizationId'),
+  // A session is found by its ID before the organization is known. Only customers have one.
+  const owned = Object.values(mongoose.models).filter(
+    (model) => model.schema.path('organizationId') && model.modelName !== 'Session',
   );
   expect(owned.filter((model) => !isGuarded(model.schema)).map((model) => model.modelName)).toEqual(
     [],
   );
   const names = tenantModels().map((model) => model.modelName);
-  expect(names).toEqual(expect.arrayContaining(['AuditLog', 'Invitation', 'Membership', 'Team']));
+  expect(names).toEqual(
+    expect.arrayContaining([
+      'AuditLog',
+      'Invitation',
+      'Membership',
+      'Message',
+      'Team',
+      'TicketRead',
+    ]),
+  );
   for (const model of tenantModels()) {
     expect(model.schema.path('organizationId').options).toMatchObject({
       required: true,

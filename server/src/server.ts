@@ -5,6 +5,7 @@ import { parseEnv, type Env } from './config/env';
 import { createLogger } from './config/logger';
 import { createMailer } from './config/mailer';
 import { connectRedis } from './config/redis';
+import { createRealtime } from './sockets/realtime';
 import { createBackground } from './utils/background';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
@@ -38,6 +39,7 @@ async function start(): Promise<void> {
     readinessChecks: { mongodb: pingDatabase, redis: () => redis.ping() },
   });
   const server = createServer(app);
+  const realtime = createRealtime({ httpServer: server, env, logger, redis });
 
   // Finish requests that are already running, then close the connections.
   let stopping = false;
@@ -50,23 +52,23 @@ async function start(): Promise<void> {
       process.exit(1);
     }, SHUTDOWN_TIMEOUT_MS).unref();
 
-    server.close(() => {
+    // Ends the live connections and waits for the running requests.
+    realtime
+      .close()
       // Emails may still be on their way, and they need the database.
-      background
-        .idle()
-        .then(() => {
-          redis.disconnect();
-          return disconnectDatabase();
-        })
-        .then(() => {
-          logger.info('Shutdown complete');
-          process.exit(0);
-        })
-        .catch((error: unknown) => {
-          logger.error({ err: error }, 'Shutdown failed');
-          process.exit(1);
-        });
-    });
+      .then(() => background.idle())
+      .then(() => {
+        redis.disconnect();
+        return disconnectDatabase();
+      })
+      .then(() => {
+        logger.info('Shutdown complete');
+        process.exit(0);
+      })
+      .catch((error: unknown) => {
+        logger.error({ err: error }, 'Shutdown failed');
+        process.exit(1);
+      });
   };
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);

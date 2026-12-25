@@ -19,6 +19,7 @@ export const baseApi = createApi({
     'Ticket',
     'TicketList',
     'Activity',
+    'Message',
   ],
   // Going back to a page shows the saved data at once and checks for newer data.
   refetchOnMountOrArgChange: 5,

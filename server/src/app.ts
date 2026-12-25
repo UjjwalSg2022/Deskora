@@ -6,13 +6,15 @@ import type { Env } from './config/env';
 import type { Mailer } from './config/mailer';
 import { errorHandler, notFoundHandler } from './middlewares/errors';
 import { createGuards } from './middlewares/guards';
+import { createPortalGuard } from './middlewares/portal-guard';
 import { createRateLimit } from './middlewares/rate-limit';
 import { requestLogger } from './middlewares/request-logger';
 import { securityMiddleware } from './middlewares/security';
-import { createAccessTokens } from './modules/auth/access-token';
+import { createAccessTokens, createPortalTokens } from './modules/auth/access-token';
 import { authRoutes } from './modules/auth/auth.routes';
 import { createAuthService } from './modules/auth/auth.service';
 import { createRefreshCookie } from './modules/auth/refresh-cookie';
+import { conversationRoutes } from './modules/conversations/conversation.routes';
 import { customerRoutes } from './modules/customers/customer.routes';
 import { healthRoutes, type ReadinessChecks } from './modules/health/health.routes';
 import {
@@ -22,13 +24,18 @@ import {
 import { createInvitationService } from './modules/invitations/invitation.service';
 import { memberRoutes } from './modules/memberships/member.routes';
 import { workspaceRoutes } from './modules/organizations/workspace.routes';
+import { portalConversationRoutes } from './modules/portal/portal-conversation.routes';
 import { categoryRoutes, tagRoutes } from './modules/taxonomy/taxonomy.routes';
 import { teamRoutes } from './modules/teams/team.routes';
 import { ticketRoutes } from './modules/tickets/ticket.routes';
+import { createPresenceStore } from './sockets/presence';
 import type { Background } from './utils/background';
 
 export interface AppDependencies {
-  env: Pick<Env, 'NODE_ENV' | 'ALLOWED_ORIGINS' | 'APP_URL' | 'JWT_STAFF_SECRET'>;
+  env: Pick<
+    Env,
+    'NODE_ENV' | 'ALLOWED_ORIGINS' | 'APP_URL' | 'JWT_STAFF_SECRET' | 'JWT_PORTAL_SECRET'
+  >;
   logger: Logger;
   redis: Redis;
   mailer: Mailer;
@@ -47,6 +54,8 @@ export function featureRoutes(dependencies: AppDependencies): [path: string, rou
   const sending = { mailer, background, appUrl: env.APP_URL };
   const auth = createAuthService({ accessTokens, ...sending });
   const shared = { guards: createGuards({ accessTokens, redis, logger }), redis, logger };
+  const portalTokens = createPortalTokens(env.JWT_PORTAL_SECRET);
+  const inPortal = createPortalGuard({ portalTokens, redis, logger });
   const invitations = { ...shared, service: createInvitationService(sending) };
 
   return [
@@ -55,7 +64,7 @@ export function featureRoutes(dependencies: AppDependencies): [path: string, rou
       authRoutes({ ...shared, allowedOrigins: env.ALLOWED_ORIGINS, service: auth, cookie }),
     ],
     ['/workspaces', workspaceRoutes(shared)],
-    ['/workspaces', memberRoutes(shared)],
+    ['/workspaces', memberRoutes({ ...shared, presence: createPresenceStore({ redis, logger }) })],
     ['/workspaces', workspaceInvitationRoutes(invitations)],
     ['/invitations', publicInvitationRoutes({ ...invitations, accessTokens, auth, cookie })],
     ['/teams', teamRoutes(shared)],
@@ -63,6 +72,8 @@ export function featureRoutes(dependencies: AppDependencies): [path: string, rou
     ['/categories', categoryRoutes(shared)],
     ['/tags', tagRoutes({ ...shared, background })],
     ['/tickets', ticketRoutes(shared)],
+    ['/tickets', conversationRoutes(shared)],
+    ['/portal', portalConversationRoutes({ inPortal, redis, logger })],
   ];
 }
 

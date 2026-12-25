@@ -9,6 +9,7 @@ import {
   type UpdateCustomerInput,
 } from '@deskora/shared';
 import { runInTransaction } from '../../config/database';
+import { publish } from '../../events/domain-events';
 import type { TenantContext } from '../../tenancy/tenant-context';
 import { AppError } from '../../utils/app-error';
 import { isDuplicateKey } from '../../utils/mongo-errors';
@@ -84,6 +85,9 @@ export async function update(
 // The label holds no name or email. Otherwise erasing a customer would leave them in the log.
 const targetOf = (id: string) => ({ type: 'customer' as const, id, label: `Customer ${id}` });
 
+const publishAccessEnd = ({ organizationId }: TenantContext, customerId: string) =>
+  publish('customer.access_ended', { organizationId, customerId });
+
 export const block = (
   tenant: TenantContext,
   id: string,
@@ -94,6 +98,7 @@ export const block = (
     if (await repository.changeStatus(tenant, id, 'active', 'blocked')) {
       const changes = reason ? [{ field: 'reason', to: reason }] : [];
       await audit.record(tenant, { action: 'customer.blocked', target: targetOf(id), changes });
+      publishAccessEnd(tenant, id);
     }
     return toCustomer(await requireVisible(tenant, id));
   });
@@ -109,5 +114,6 @@ export const unblock = (tenant: TenantContext, id: string): Promise<Customer> =>
 export const anonymise = (tenant: TenantContext, id: string): Promise<void> =>
   runInTransaction(async () => {
     if (!(await repository.anonymise(tenant, id))) throw notFound();
+    publishAccessEnd(tenant, id);
     await audit.record(tenant, { action: 'customer.anonymised', target: targetOf(id) });
   });

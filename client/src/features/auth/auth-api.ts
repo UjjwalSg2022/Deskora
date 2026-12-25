@@ -17,9 +17,9 @@ import { baseApi, unwrap } from '../../services/base-api';
 import { refreshSession } from '../../services/base-query';
 import { signedIn, signedOut } from './session-slice';
 
-const authApi = baseApi.injectEndpoints({
+export const authApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
-    /** Runs once when the app opens, to pick up the session from the refresh cookie. */
+    /** Runs when the app opens, and when a live connection needs a new access token. */
     startSession: build.mutation<null, void>({
       queryFn: async (_arg, api) => {
         const error = await refreshSession(api);

@@ -1,5 +1,6 @@
 import { Schema, type Types } from 'mongoose';
 import { toId } from './scoped';
+import type { CustomerContext } from './customer-context';
 import type { TenantContext } from './tenant-context';
 
 export const ACTOR_KINDS = ['staff', 'customer', 'system'] as const;
@@ -13,6 +14,11 @@ export interface Actor {
 export const staffActor = ({ membershipId }: Pick<TenantContext, 'membershipId'>): Actor => ({
   kind: 'staff',
   id: toId(membershipId),
+});
+
+export const customerActor = ({ customerId }: Pick<CustomerContext, 'customerId'>): Actor => ({
+  kind: 'customer',
+  id: toId(customerId),
 });
 
 export const actorField = {

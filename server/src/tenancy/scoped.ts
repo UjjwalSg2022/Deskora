@@ -56,6 +56,16 @@ export function scoped<T extends TenantOwned>(model: Model<T>, { organizationId 
         .findOneAndUpdate(within(filter), update, { returnDocument: 'after', runValidators: true })
         .exec(),
 
+    /** Changes the one document that matches, or creates it from the filter and the update. */
+    upsertOne: (filter: Filter<T>, update: UpdateQuery<T>) =>
+      model
+        .findOneAndUpdate(within(filter), update, {
+          returnDocument: 'after',
+          runValidators: true,
+          upsert: true,
+        })
+        .exec(),
+
     /** Returns how many documents matched. */
     async updateMany(
       filter: Filter<T>,

@@ -13,11 +13,12 @@ import { useTitle } from '../../hooks/use-title';
 import { useToast } from '../../hooks/use-toast';
 import { hasCode } from '../../services/api-error';
 import { formatDateTime } from '../../utils/format';
+import { usePolling } from '../live/live-context';
+import { Conversation } from '../conversations/Conversation';
 import { useWorkspace } from '../workspace/workspace-context';
 import { PriorityLabel, StatusBadge } from './badges';
 import { EditTicketForm } from './EditTicketForm';
 import {
-  POLLING,
   useAssignTicketMutation,
   useChangeTicketStatusMutation,
   useDeleteTicketMutation,
@@ -31,12 +32,13 @@ export function TicketPage() {
   const { number: text = '' } = useParams();
   const { to } = useWorkspace();
   const { search } = useLocation();
+  const polling = usePolling();
   const number = /^\d{1,9}$/.test(text) ? Number(text) : null;
   const {
     currentData: ticket,
     error,
     refetch,
-  } = useGetTicketQuery(number ?? 0, { ...POLLING, skip: number === null });
+  } = useGetTicketQuery(number ?? 0, { ...polling, skip: number === null });
   const back = { pathname: to('tickets'), search };
 
   // Checked first: a ticket that moved to another team is still in memory, but no longer ours.
@@ -197,6 +199,7 @@ function Ticket({ ticket, back }: TicketProps) {
           >
             <p className="leading-6 break-words whitespace-pre-wrap">{ticket.description}</p>
           </Section>
+          <Conversation ticket={ticket} />
           <Section title="History">
             <TicketHistory ticketId={id} />
           </Section>

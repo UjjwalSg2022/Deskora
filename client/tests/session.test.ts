@@ -11,8 +11,8 @@ const ASHA = idOf(1);
 const RAVI = idOf(2);
 const ACME = idOf(31);
 const BETA = idOf(32);
-const OLD = tokenFor(ASHA, 'old');
-const NEW = tokenFor(ASHA, 'new');
+const OLD = tokenFor(ASHA, { note: 'old' });
+const NEW = tokenFor(ASHA, { note: 'new' });
 
 const api = baseApi.injectEndpoints({
   endpoints: (build) => ({

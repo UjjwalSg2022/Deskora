@@ -1,4 +1,5 @@
 import type { SessionSummary } from '@deskora/shared';
+import { publish } from '../../events/domain-events';
 import { AppError } from '../../utils/app-error';
 import { isObjectId } from '../../utils/object-id';
 import { createSecret, sha256 } from '../../utils/secrets';
@@ -40,15 +41,15 @@ export function sessionIdOf(refreshToken: string | undefined): string | undefine
   return isObjectId(id) ? id : undefined;
 }
 
-export async function create(
-  userId: string,
+async function start(
+  principal: repository.Principal,
   client: ClientInfo,
   lastOrganizationId: string | null,
-): Promise<Required<RotationResult>> {
+): Promise<{ sessionId: string; refreshToken: RefreshToken }> {
   const now = new Date();
   const expiresAt = new Date(now.getTime() + IDLE_LIFETIME_MS);
   let value = '';
-  const sessionId = await repository.create(userId, (id) => {
+  const sessionId = await repository.create(principal, (id) => {
     value = createToken(id);
     return {
       lastOrganizationId,
@@ -61,8 +62,31 @@ export async function create(
       absoluteExpiresAt: new Date(now.getTime() + ABSOLUTE_LIFETIME_MS),
     };
   });
-  return { sessionId, userId, lastOrganizationId, refreshToken: { value, expiresAt } };
+  return { sessionId, refreshToken: { value, expiresAt } };
 }
+
+export async function create(
+  userId: string,
+  client: ClientInfo,
+  lastOrganizationId: string | null,
+): Promise<Required<RotationResult>> {
+  const user = { principalType: 'user' as const, principalId: userId };
+  return { userId, lastOrganizationId, ...(await start(user, client, lastOrganizationId)) };
+}
+
+interface CustomerInOrganization {
+  customerId: string;
+  organizationId: string;
+}
+const customerPrincipal = ({ customerId, organizationId }: CustomerInOrganization) => ({
+  principalType: 'customer' as const,
+  principalId: customerId,
+  organizationId,
+});
+
+/** The portal login of Phase 8 calls this. No route does yet. */
+export const createForCustomer = (customer: CustomerInOrganization, client: ClientInfo) =>
+  start(customerPrincipal(customer), client, null);
 
 /** Swaps the refresh token for a new one, or ends the session if an old one comes back. */
 export async function rotate(token: string | undefined): Promise<RotationResult> {
@@ -99,13 +123,17 @@ export async function rotate(token: string | undefined): Promise<RotationResult>
   if (latest.previousTokenHash === hash && isRecent) return owner;
 
   await repository.revoke(sessionId, 'token_reused');
+  publish('sessions.ended', { sessionId });
   throw new AppError(
     'REFRESH_REUSED',
     'We ended this session because an old sign-in key was used again. Please log in.',
   );
 }
 
-export const isActive = repository.existsActive;
+export const isActive = (sessionId: string, userId: string) =>
+  repository.existsActive(sessionId, { principalType: 'user', principalId: userId });
+export const isActiveForCustomer = (sessionId: string, customer: CustomerInOrganization) =>
+  repository.existsActive(sessionId, customerPrincipal(customer));
 export const rememberWorkspace = repository.setLastOrganization;
 export const lastWorkspaceOf = repository.findLastOrganization;
 
@@ -117,6 +145,7 @@ export async function endByToken(token: string | undefined): Promise<void> {
   const hash = sha256(token);
   if (session && (session.tokenHash === hash || session.previousTokenHash === hash)) {
     await repository.revoke(sessionId, 'logout');
+    publish('sessions.ended', { sessionId });
   }
 }
 
@@ -136,10 +165,19 @@ export async function endOne(sessionId: string, userId: string): Promise<void> {
   const ended =
     isObjectId(sessionId) && (await repository.revokeOwned(sessionId, userId, 'revoked_by_user'));
   if (!ended) throw new AppError('NOT_FOUND', 'This session does not exist.');
+  publish('sessions.ended', { sessionId });
 }
 
-export const endAll = (userId: string, reason: RevokedReason) =>
-  repository.revokeAll(userId, reason);
+export async function endAll(userId: string, reason: RevokedReason): Promise<void> {
+  await repository.revokeAll(userId, reason);
+  publish('sessions.ended', { userId });
+}
 
-export const endOthers = (userId: string, currentId: string, reason: RevokedReason) =>
-  repository.revokeAll(userId, reason, currentId);
+export async function endOthers(
+  userId: string,
+  currentId: string,
+  reason: RevokedReason,
+): Promise<void> {
+  await repository.revokeAll(userId, reason, currentId);
+  publish('sessions.ended', { userId, exceptSessionId: currentId });
+}

@@ -1,13 +1,26 @@
+interface Claims {
+  sub?: string;
+  iat?: number;
+  exp?: number;
+}
+
 /**
- * Reads the user ID from an access token without checking the signature. That is fine
- * here, because the browser only uses it to notice that another person signed in.
+ * Reads an access token without checking the signature. That is fine here, because the
+ * browser uses it only to notice that another person signed in, and to renew it in time.
  */
-export function userIdOf(accessToken: string): string | null {
+function claimsOf(accessToken: string): Claims {
   try {
     const payload = accessToken.split('.')[1] ?? '';
-    const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
-    return (JSON.parse(json) as { sub?: string }).sub ?? null;
+    return JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as Claims;
   } catch {
-    return null;
+    return {};
   }
+}
+
+export const userIdOf = (accessToken: string): string | null => claimsOf(accessToken).sub ?? null;
+
+/** How long the token was made for. The clock of this device may be wrong, so it is not used. */
+export function lifetimeOf(accessToken: string): number | null {
+  const { iat, exp } = claimsOf(accessToken);
+  return iat !== undefined && exp !== undefined ? (exp - iat) * 1000 : null;
 }

@@ -43,12 +43,12 @@ test('a company signs up, invites an agent, and the agent solves a ticket', asyn
   await ravi.getByRole('link', { name: 'Invoice is wrong' }).click();
   await expect(ravi.getByRole('button', { name: 'Start work' })).toHaveCount(0);
 
-  // Asha still has the first version open, so claiming it after Ravi must be refused.
+  // Asha has the ticket open too, and sees who took it without doing anything.
   await ravi.getByRole('button', { name: 'Assign to me' }).click();
   await expect(ravi.getByLabel('Assigned to')).toHaveValue(/.+/);
-  await asha.getByRole('button', { name: 'Assign to me' }).click();
-  await expect(asha.getByText('Someone else changed this ticket')).toBeVisible();
-  await expect(asha.getByLabel('Assigned to')).toContainText('Ravi Kumar');
+  await expect(asha.getByLabel('Assigned to')).toHaveValue(
+    await ravi.getByLabel('Assigned to').inputValue(),
+  );
 
   await ravi.getByRole('button', { name: 'Start work' }).click();
   await ravi.getByRole('button', { name: 'Resolve' }).click();
@@ -58,7 +58,6 @@ test('a company signs up, invites an agent, and the agent solves a ticket', asyn
   await expect(history).toContainText('Ravi Kumar assigned it to Ravi Kumar');
   await expect(history).toContainText('changed the status from In progress to Resolved');
 
-  await asha.reload();
   await expect(asha.getByRole('button', { name: 'Close ticket' })).toBeVisible();
 
   const other = await (await browser.newContext()).newPage();

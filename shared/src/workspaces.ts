@@ -14,6 +14,7 @@ import {
   timezone,
 } from './fields';
 import type { Role } from './permissions';
+import type { Presence } from './realtime';
 import type { TeamRef } from './teams';
 
 export const ORGANIZATION_STATUSES = ['active', 'suspended', 'pending_deletion'] as const;
@@ -180,6 +181,7 @@ export interface MemberCard {
   id: string;
   name: string;
   teams: TeamRef[];
+  presence: Presence;
 }
 
 export interface Member extends MemberCard {

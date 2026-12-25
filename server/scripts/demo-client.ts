@@ -2,7 +2,8 @@
 /** Shared by the demo scripts: calls the API like a browser would, and prints every step. */
 import { API_PREFIX, CLIENT_HEADER } from '@deskora/shared';
 
-const API = `http://localhost:4000${API_PREFIX}`;
+export const SERVER = 'http://localhost:4000';
+const API = `${SERVER}${API_PREFIX}`;
 const MAILPIT = 'http://localhost:8025/api/v1';
 
 interface Call {
@@ -13,11 +14,10 @@ interface Call {
 }
 
 /** One browser: it keeps its own access token and refresh cookie. */
-export function createBrowser() {
-  let accessToken = '';
+export function createBrowser(accessToken = '') {
   let cookie = '';
 
-  return async function call<T = unknown>(
+  async function call<T = unknown>(
     note: string,
     method: string,
     path: string,
@@ -48,7 +48,8 @@ export function createBrowser() {
     }
     if (response.status !== options.expect) throw new Error(`Expected status ${options.expect}`);
     return (text ? (JSON.parse(text) as { data: T }).data : undefined) as T;
-  };
+  }
+  return Object.assign(call, { token: () => accessToken });
 }
 
 /** Waits for the email in Mailpit and returns the token from its link. */

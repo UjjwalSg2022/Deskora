@@ -3,7 +3,7 @@ import { model, Schema, type HydratedDocument, type InferSchemaType } from 'mong
 import { actorField } from '../../tenancy/history-fields';
 import { tenantField, tenantGuard } from '../../tenancy/tenant-guard';
 
-/** SLA clocks join in Phase 7, and the fields about messages in Phase 6. */
+/** SLA clocks join in Phase 7. */
 const ticketSchema = new Schema(
   {
     ...tenantField,
@@ -27,11 +27,18 @@ const ticketSchema = new Schema(
     status: { type: String, enum: TICKET_STATUSES, required: true, default: 'open' },
     channel: { type: String, enum: ['portal', 'staff'], required: true, immutable: true },
     createdBy: actorField,
+    // Public messages only, because customers may learn both.
+    lastMessageAt: { type: Date, default: null },
+    lastMessageBy: { type: String, enum: ['staff', 'customer', null], default: null },
+    firstRespondedAt: { type: Date, default: null },
     resolvedAt: { type: Date, default: null },
     // Who gets the credit in reports, even if the ticket moves on later.
     resolvedAgentId: { type: Schema.Types.ObjectId, default: null },
     resolvedTeamId: { type: Schema.Types.ObjectId, default: null },
-    metrics: { resolutionMinutes: { type: Number, default: null } },
+    metrics: {
+      firstResponseMinutes: { type: Number, default: null },
+      resolutionMinutes: { type: Number, default: null },
+    },
     closedAt: { type: Date, default: null },
     // The job that reads this comes in Phase 7.
     autoCloseAt: { type: Date, default: null },

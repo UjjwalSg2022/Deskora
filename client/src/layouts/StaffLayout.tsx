@@ -21,9 +21,11 @@ import { Dialog } from '../components/ui/Dialog';
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from '../components/ui/Menu';
 import { useLogoutMutation } from '../features/auth/auth-api';
 import { settingsPages } from '../features/workspace/settings-pages';
+import { useLive, usePolling } from '../features/live/live-context';
+import { LiveProvider } from '../features/live/LiveProvider';
 import { useWorkspace } from '../features/workspace/workspace-context';
 import { WorkspaceGate } from '../features/workspace/WorkspaceGate';
-import { POLLING, useGetTicketCountsQuery } from '../features/tickets/ticket-api';
+import { useGetTicketCountsQuery } from '../features/tickets/ticket-api';
 import { useShortcuts } from '../hooks/use-shortcuts';
 import { useToast } from '../hooks/use-toast';
 import { ROLE_LABELS } from '../utils/labels';
@@ -32,13 +34,16 @@ import { ShortcutsDialog } from './ShortcutsDialog';
 export function StaffLayout() {
   return (
     <WorkspaceGate>
-      <Shell />
+      <LiveProvider>
+        <Shell />
+      </LiveProvider>
     </WorkspaceGate>
   );
 }
 
 function Shell() {
   const { workspace, can, to } = useWorkspace();
+  const { status } = useLive();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -87,6 +92,14 @@ function Shell() {
             </Alert>
           </div>
         )}
+        {status === 'paused' && (
+          <div className="px-4 pt-4 sm:px-6">
+            <Alert tone="info">
+              Live updates are paused. Deskora is trying to connect again, and checks for news every
+              30 seconds until then.
+            </Alert>
+          </div>
+        )}
         <Outlet />
       </main>
     </div>
@@ -132,7 +145,8 @@ interface NavigationProps {
 
 function Navigation({ onNavigate, onHelp }: NavigationProps) {
   const { can, to } = useWorkspace();
-  const { data: counts } = useGetTicketCountsQuery(undefined, POLLING);
+  const polling = usePolling();
+  const { data: counts } = useGetTicketCountsQuery(undefined, polling);
   const firstSettingsPage = settingsPages(can)[0];
   return (
     <nav aria-label="Main" className="flex w-full flex-col gap-1">

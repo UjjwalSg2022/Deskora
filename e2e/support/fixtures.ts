@@ -73,6 +73,25 @@ export async function logIn(page: Page, email: string, password = PASSWORD): Pro
   await page.getByRole('button', { name: 'Log in' }).click();
 }
 
+/** Invites an agent to the workspace that `owner` has open, and accepts in a new browser. */
+export async function inviteAgent(owner: Page, app: string, name: string): Promise<Page> {
+  const email = `${unique(name.split(' ')[0]!.toLowerCase())}@example.com`;
+  await owner.goto(`${app}/settings/members`);
+  await owner.getByRole('button', { name: 'Invite', exact: true }).click();
+  await owner.getByLabel('Email').fill(email);
+  await owner.getByRole('button', { name: 'Send invitation' }).click();
+  await expect(owner.getByRole('region', { name: 'Open invitations' })).toContainText(email);
+
+  const browser = owner.context().browser()!;
+  const agent = await (await browser.newContext()).newPage();
+  await agent.goto(await linkFromEmail(email, 'Join '));
+  await agent.getByLabel('Your name').fill(name);
+  await agent.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await agent.getByRole('button', { name: 'Create account and join' }).click();
+  await expect(agent.getByRole('heading', { name: 'Your queue is empty' })).toBeVisible();
+  return agent;
+}
+
 export interface NewTicket {
   subject: string;
   customer: string;
