@@ -244,12 +244,14 @@ describe('a rating', () => {
     expect(await read(id)).toMatchObject({ canRate: true, canReply: true, rating: null });
     for (const score of [0, 6, 2.5, '5']) await rate(id, { score }).expect(422);
 
+    const { version } = await h.getTicket(agent, id);
     const saved = await rate(id, { score: 4, comment: 'Quick help' }).expect(201);
     const rating = { score: 4, comment: 'Quick help', createdAt: expect.any(String) as string };
     expect(dataOf<TicketRating>(saved)).toEqual(rating);
     expect(codeOf(await rate(id, { score: 1 }).expect(409))).toBe('ALREADY_RATED');
     expect(await read(id)).toMatchObject({ canRate: false, rating });
-    expect((await h.getTicket(agent, id)).rating).toEqual(rating);
+    // The new version makes the pages that are open load it.
+    expect(await h.getTicket(agent, id)).toMatchObject({ rating, version: version + 1 });
     expect((await h.activityOf(agent, id))[0]).toMatchObject({
       type: 'rated',
       actor: { kind: 'customer' },

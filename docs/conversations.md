@@ -2,11 +2,10 @@
 
 Staff and customers write to each other on a ticket, and staff write internal notes that the customer never sees. Open pages show new messages, changes, typing and presence without a reload.
 
-The customer side works in the API and on the live connection, and is tested there. Its login and screens come in Phase 8. Until then you can play the customer in a terminal:
+Customers write in the [portal](portal.md). `pnpm demo:conversations` shows both sides step by step in a terminal:
 
 ```sh
-pnpm demo:customer <workspace address> <ticket number>   # for example: acme 1001
-pnpm demo:conversations                                  # both sides, step by step
+pnpm demo:conversations
 ```
 
 ## The main idea
@@ -85,7 +84,8 @@ After the server closes a connection, the browser reads the person's rights agai
 
 ## In the browser
 
-- `features/live/live.ts` keeps one connection for each tab, and `apply-news.ts` brings news into the RTK Query cache.
+- `features/live/connection.ts` keeps a connection open, renews its token and comes back after a gap. `live.ts` uses it for staff and `features/portal/portal-live.ts` for customers.
+- `apply-news.ts` brings news for staff into the RTK Query cache.
 - Lists reload at most once in 2 seconds, however much happens.
 - Without a connection, a notice appears after 5 seconds, and pages ask for news every 30 seconds.
 - Messages are Markdown. HTML is shown as plain text, pictures are only links, and links open in a new tab. See `Markdown.tsx`.
@@ -102,7 +102,5 @@ After the server closes a connection, the browser reads the person's rights agai
 
 - **One API process.** Rooms and events live in its memory. A second one needs the Redis adapter of Socket.io and events that travel between processes. See [decision 6](decisions/0006-live-updates.md).
 - The connection uses WebSocket only. A network that blocks it falls back to asking every 30 seconds.
-- Customers cannot log in before Phase 8. No route gives out a customer token.
-- Blocking a customer ends their connection and refuses their requests, but their session row stays until it expires. Phase 8 ends it with the login.
 - An operator who suspends a workspace directly in the database does not close live connections. They end with their token, after 15 minutes at most.
-- Messages cannot be edited or deleted, as planned. Attachments, and emails to customers, come in Phase 8.
+- Messages cannot be edited or deleted, as planned.

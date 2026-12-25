@@ -2,7 +2,7 @@
 
 Deskora is a multi-tenant customer support platform: tickets, real-time conversations, SLAs, a knowledge base and reports, with strict separation between organizations.
 
-**Status: Phase 7 of 12, SLA and background jobs.** People can sign up, create a workspace, invite colleagues, and work on tickets in the browser: reply, write internal notes, and see new messages, typing and changes live. Every ticket has deadlines that the server watches, and people get notifications in the app and by email. Each workspace's data stays apart. The customer portal comes in Phase 8. The full plan is in [docs/blueprint](docs/blueprint/00-overview.md).
+**Status: Phase 8 of 12, customer portal and knowledge base.** People can sign up, create a workspace, invite colleagues, and work on tickets in the browser: reply, write internal notes, and see new messages, typing and changes live. Every ticket has deadlines that the server watches, and people get notifications in the app and by email. Each workspace's data stays apart. Customers have a portal with a help center, where they send requests, add files, follow the answers and rate them. The full plan is in [docs/blueprint](docs/blueprint/00-overview.md).
 
 ## Stack
 
@@ -33,7 +33,7 @@ pnpm dev
 
 **Try it:** sign up at http://localhost:5173 with any address, such as `you@example.com`. Open the confirmation email in Mailpit, create a workspace, invite a second address, and open that invitation in a private window. No real email is sent.
 
-**Try a conversation:** open a ticket in the browser. In a second terminal, run `pnpm demo:customer <workspace address> <ticket number>`, for example `pnpm demo:customer acme 1001`. Whatever you write there arrives as a message from the customer, and your replies appear in the terminal. Internal notes do not.
+**Be the customer:** open `http://localhost:5173/portal/<workspace address>` in a private window, for example `/portal/acme`. Create an account there with another address, open the email in Mailpit, and send a request with a file. It appears in the first window at once. Answer it, write an internal note that the customer never sees, resolve it, and rate the answer as the customer.
 
 **Try a deadline:** `pnpm demo:sla` creates a ticket, moves its clock back by an hour and waits for the job. After at most about a minute you see the breach, the higher priority and the notification, and the email in Mailpit.
 
@@ -52,7 +52,6 @@ The demos show the API without the screens. Keep `pnpm dev` running and run `pnp
 | `pnpm demo:tickets`                    | Walks through the life of a ticket                                                                             |
 | `pnpm demo:conversations`              | Walks through replies, notes and live updates, from both sides                                                 |
 | `pnpm demo:sla`                        | Lets a ticket miss its deadline, and shows what happens                                                        |
-| `pnpm demo:customer acme 1001`         | Lets you be the customer of a ticket, in the terminal                                                          |
 | `pnpm migrate:categories`              | Adds starter categories to workspaces from before Phase 4                                                      |
 | `pnpm migrate:sla`                     | Adds the default SLA policy to workspaces from before Phase 7                                                  |
 | `pnpm dev:worker`, `pnpm start:worker` | Runs the background jobs in a process of their own. Needs `RUN_WORKER_IN_API=false`                            |
@@ -67,24 +66,26 @@ Tests use the `deskora_test` database and Redis index 1, so they never touch dev
 
 The server checks these at startup and stops with a list of problems if any are wrong.
 
-| Variable                 | Required   | Meaning                                                                            |
-| ------------------------ | ---------- | ---------------------------------------------------------------------------------- |
-| `NODE_ENV`               | Yes        | `development`, `test` or `production`                                              |
-| `PORT`                   | No, 4000   | API port                                                                           |
-| `LOG_LEVEL`              | No, `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`                     |
-| `ALLOWED_ORIGINS`        | Yes        | Comma-separated websites that may call the API from a browser                      |
-| `MONGODB_URI`            | Yes        | Must point to a replica set, because transactions need one                         |
-| `REDIS_URL`              | Yes        | `redis://` or `rediss://`                                                          |
-| `APP_URL`                | Yes        | Address of the web app. Links in emails start with it                              |
-| `RUN_WORKER_IN_API`      | No, `true` | `false` if you start the worker as a process of its own                            |
-| `JWT_STAFF_SECRET`       | Yes        | Signs access tokens. At least 32 characters; production refuses the example value  |
-| `JWT_PORTAL_SECRET`      | Yes        | Signs the access tokens of customers. Same rules, and it must be a different value |
-| `SMTP_HOST`              | Yes        | Mail server                                                                        |
-| `SMTP_PORT`              | No, 587    | Mail server port                                                                   |
-| `SMTP_USER`, `SMTP_PASS` | No         | Mail server login. Set both or neither                                             |
-| `MAIL_FROM`              | Yes        | Sender, such as `Deskora <no-reply@example.com>`                                   |
-| `VITE_API_URL`           | No         | Client only. Leave empty to use the same origin                                    |
-| `VITE_SOCKET_URL`        | No         | Client only. Where live updates connect to. Leave empty to use `VITE_API_URL`      |
+| Variable                                                               | Required      | Meaning                                                                            |
+| ---------------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------- |
+| `NODE_ENV`                                                             | Yes           | `development`, `test` or `production`                                              |
+| `PORT`                                                                 | No, 4000      | API port                                                                           |
+| `LOG_LEVEL`                                                            | No, `info`    | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`                     |
+| `ALLOWED_ORIGINS`                                                      | Yes           | Comma-separated websites that may call the API from a browser                      |
+| `MONGODB_URI`                                                          | Yes           | Must point to a replica set, because transactions need one                         |
+| `REDIS_URL`                                                            | Yes           | `redis://` or `rediss://`                                                          |
+| `APP_URL`                                                              | Yes           | Address of the web app. Links in emails start with it                              |
+| `RUN_WORKER_IN_API`                                                    | No, `true`    | `false` if you start the worker as a process of its own                            |
+| `JWT_STAFF_SECRET`                                                     | Yes           | Signs access tokens. At least 32 characters; production refuses the example value  |
+| `JWT_PORTAL_SECRET`                                                    | Yes           | Signs the access tokens of customers. Same rules, and it must be a different value |
+| `SMTP_HOST`                                                            | Yes           | Mail server                                                                        |
+| `SMTP_PORT`                                                            | No, 587       | Mail server port                                                                   |
+| `SMTP_USER`, `SMTP_PASS`                                               | No            | Mail server login. Set both or neither                                             |
+| `MAIL_FROM`                                                            | Yes           | Sender, such as `Deskora <no-reply@example.com>`                                   |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | In production | File storage. Set all three or none                                                |
+| `FILES_DIR`                                                            | No, `.files`  | Folder for uploaded files when Cloudinary is not set                               |
+| `VITE_API_URL`                                                         | No            | Client only. Leave empty to use the same origin                                    |
+| `VITE_SOCKET_URL`                                                      | No            | Client only. Where live updates connect to. Leave empty to use `VITE_API_URL`      |
 
 `.env` files are ignored by Git. Only the `.env.example` files are committed, and they hold no secrets.
 
@@ -95,6 +96,9 @@ The server checks these at startup and stops with a list of problems if any are 
 - [Workspaces and tenant isolation](docs/workspaces.md): how companies are kept apart, and how to add a tenant collection
 - [Tickets](docs/tickets.md): lifecycle, assignment, visibility and history
 - [Conversations and live updates](docs/conversations.md): messages, notes, sockets, unread, typing and presence
+- [Customer portal](docs/portal.md): customer accounts, what customers see, notifications and ratings
+- [Knowledge base](docs/knowledge-base.md): articles, the help center and votes
+- [Attachments](docs/attachments.md): uploads, checks, private downloads and Cloudinary
 - [SLA](docs/sla.md): policies, business hours, clocks and breaches
 - [Background jobs and notifications](docs/background-jobs.md): queues, the worker, emails and what happens without Redis
 - [Frontend](docs/frontend.md): how the screens are built, sessions, roles and shortcuts

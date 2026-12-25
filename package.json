@@ -26,7 +26,6 @@
     "demo:workspaces": "pnpm --filter @deskora/server run demo:workspaces",
     "demo:tickets": "pnpm --filter @deskora/server run demo:tickets",
     "demo:conversations": "pnpm --filter @deskora/server run demo:conversations",
-    "demo:customer": "pnpm --filter @deskora/server run demo:customer",
     "demo:sla": "pnpm --filter @deskora/server run demo:sla",
     "migrate:categories": "pnpm --filter @deskora/server run migrate:categories",
     "migrate:sla": "pnpm --filter @deskora/server run migrate:sla",

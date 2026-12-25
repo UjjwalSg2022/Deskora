@@ -87,6 +87,7 @@ function Categories() {
               <p className="flex items-center gap-2 font-medium">
                 {category.name}
                 {category.archivedAt && <Pill>Archived</Pill>}
+                {!category.visibleInPortal && <Pill>Team only</Pill>}
               </p>
               <p className="text-ink-muted">
                 Goes to {teamName(category.defaultTeamId)}
@@ -131,6 +132,7 @@ const categoryFormSchema = z.strictObject({
   name: createCategorySchema.shape.name,
   defaultTeamId: z.string(),
   slaPolicyId: z.string(),
+  visibleInPortal: z.boolean(),
 });
 
 function CategoryForm({ category, onDone }: { category?: Category; onDone: () => void }) {
@@ -143,18 +145,21 @@ function CategoryForm({ category, onDone }: { category?: Category; onDone: () =>
       name: category?.name ?? '',
       defaultTeamId: category?.defaultTeamId ?? '',
       slaPolicyId: category?.slaPolicyId ?? '',
+      visibleInPortal: category?.visibleInPortal ?? true,
     },
-    onSubmit: async ({ name, defaultTeamId, slaPolicyId }) => {
+    onSubmit: async ({ name, defaultTeamId, slaPolicyId, visibleInPortal }) => {
       if (category) {
         await update({
           id: category.id,
           name,
+          visibleInPortal,
           defaultTeamId: defaultTeamId || null,
           slaPolicyId: slaPolicyId || null,
         }).unwrap();
       } else {
         await create({
           name,
+          visibleInPortal,
           ...(defaultTeamId && { defaultTeamId }),
           ...(slaPolicyId && { slaPolicyId }),
         }).unwrap();
@@ -191,6 +196,10 @@ function CategoryForm({ category, onDone }: { category?: Category; onDone: () =>
             </option>
           ))}
       </SelectField>
+      <label className="flex min-h-8 cursor-pointer items-center gap-2.5">
+        <input type="checkbox" className="accent-accent size-4" {...register('visibleInPortal')} />
+        Customers can choose it in the portal
+      </label>
     </Form>
   );
 }

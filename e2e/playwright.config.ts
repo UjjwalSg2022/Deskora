@@ -31,6 +31,7 @@ export default defineConfig({
         JWT_PORTAL_SECRET: 'e2e-only-portal-secret-that-is-long-enough',
         SMTP_HOST: '127.0.0.1',
         SMTP_PORT: '1025',
+        FILES_DIR: '.files-e2e',
         MAIL_FROM: 'Deskora <no-reply@deskora.test>',
       },
     },

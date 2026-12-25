@@ -171,6 +171,18 @@ describe('a session', () => {
     await withCookie('refresh', next).expect(401);
   });
 
+  it('is not counted for visitors without one', async () => {
+    for (let visit = 0; visit < 31; visit += 1) {
+      await request(t.app())
+        .post('/api/v1/portal/acme/auth/refresh')
+        .set('Origin', ORIGIN)
+        .set('X-Deskora-Client', 'web')
+        .expect(401);
+    }
+    const { cookie } = await signUp();
+    await withCookie('refresh', cookie.value!).expect(200);
+  });
+
   it('ends on logout, and other websites cannot use the cookie', async () => {
     const { accessToken, cookie } = await signUp();
     for (const action of ['refresh', 'logout'] as const) {

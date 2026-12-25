@@ -8,11 +8,14 @@ import { TextLink } from '../../components/shared/TextLink';
 import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Dialog } from '../../components/ui/Dialog';
+import { Stars } from '../../components/ui/Stars';
 import { useShortcuts } from '../../hooks/use-shortcuts';
 import { useTitle } from '../../hooks/use-title';
 import { useToast } from '../../hooks/use-toast';
 import { hasCode } from '../../services/api-error';
 import { formatDateTime } from '../../utils/format';
+import { useGetFileLinkMutation } from '../attachments/attachment-api';
+import { AttachmentList } from '../attachments/AttachmentList';
 import { usePolling } from '../live/live-context';
 import { Conversation } from '../conversations/Conversation';
 import { useWorkspace } from '../workspace/workspace-context';
@@ -97,6 +100,7 @@ function Ticket({ ticket, back }: TicketProps) {
   const [changeStatus, changingStatus] = useChangeTicketStatusMutation();
   const [assign, assigning] = useAssignTicketMutation();
   const [remove] = useDeleteTicketMutation();
+  const [getLink] = useGetFileLinkMutation();
   const [open, setOpen] = useState<'edit' | 'details' | 'close' | 'delete' | null>(null);
   const close = () => setOpen(null);
   useTitle(`#${number} ${ticket.subject}`);
@@ -198,7 +202,18 @@ function Ticket({ ticket, back }: TicketProps) {
             }
           >
             <p className="leading-6 break-words whitespace-pre-wrap">{ticket.description}</p>
+            <AttachmentList files={ticket.attachments} getLink={(id) => getLink(id).unwrap()} />
           </Section>
+          {ticket.rating && (
+            <Section title="Rating of the customer">
+              <Stars score={ticket.rating.score} />
+              {ticket.rating.comment && (
+                <p className="mt-2 leading-6 break-words whitespace-pre-wrap">
+                  {ticket.rating.comment}
+                </p>
+              )}
+            </Section>
+          )}
           <Conversation ticket={ticket} />
           <Section title="History">
             <TicketHistory ticketId={id} />

@@ -2,6 +2,7 @@ import type { ApiCursorPage, ApiSuccess, Message, PostMessageInput } from '@desk
 import type { AppDispatch, RootState } from '../../app/store';
 import { baseApi, unwrap } from '../../services/base-api';
 import { markAsRead, replyArrived } from '../tickets/ticket-api';
+import { addToPages } from './message-pages';
 
 interface PostMessage {
   ticketId: string;
@@ -61,11 +62,7 @@ export const messageArrived =
     }
     dispatch(
       conversationApi.util.updateQueryData('listMessages', ticketId, ({ pages }) => {
-        const newest = pages[0];
-        if (!newest || pages.some(({ data }) => data.some(({ id }) => id === message.id))) return;
-        const isOlder = ({ createdAt }: Message) => createdAt <= message.createdAt;
-        const place = newest.data.findIndex(isOlder);
-        newest.data.splice(place === -1 ? newest.data.length : place, 0, message);
+        addToPages(pages, message);
       }),
     );
     // An answer that is on its way may have left the server before this message was saved.

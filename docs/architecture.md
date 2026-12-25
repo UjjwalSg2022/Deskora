@@ -6,15 +6,15 @@ This page describes the code that exists today. The target design is in [bluepri
 
 `server/src/app.ts` runs these steps in order. The order is deliberate.
 
-| Step                                  | File                            | Why it is here                                        |
-| ------------------------------------- | ------------------------------- | ----------------------------------------------------- |
-| 1. Request ID and log                 | `middlewares/request-logger.ts` | First, so every later failure has an ID               |
-| 2. Security headers, CORS, no caching | `middlewares/security.ts`       | Applies to errors too                                 |
-| 3. Health checks                      | `modules/health`                | Before the rate limit, so monitoring is never blocked |
-| 4. Rate limit                         | `middlewares/rate-limit.ts`     | Before parsing, so a flood costs little               |
-| 5. JSON body, up to 100 KB            | `express.json`                  |                                                       |
-| 6. Feature routes                     | `modules/*`                     | Each route adds its own limits, checks and validation |
-| 7. Not found, then the error handler  | `middlewares/errors.ts`         | One place writes every error response                 |
+| Step                                         | File                            | Why it is here                                        |
+| -------------------------------------------- | ------------------------------- | ----------------------------------------------------- |
+| 1. Request ID and log                        | `middlewares/request-logger.ts` | First, so every later failure has an ID               |
+| 2. Security headers, CORS, no caching        | `middlewares/security.ts`       | Applies to errors too                                 |
+| 3. Health checks                             | `modules/health`                | Before the rate limit, so monitoring is never blocked |
+| 4. Rate limit                                | `middlewares/rate-limit.ts`     | Before parsing, so a flood costs little               |
+| 5. JSON body, up to 100 KB (articles 300 KB) | `express.json`                  |                                                       |
+| 6. Feature routes                            | `modules/*`                     | Each route adds its own limits, checks and validation |
+| 7. Not found, then the error handler         | `middlewares/errors.ts`         | One place writes every error response                 |
 
 ## Errors
 
@@ -49,6 +49,10 @@ See [tickets.md](tickets.md).
 
 See [conversations.md](conversations.md). The live connection shares the port of the API, at `/api/v1/socket`. `sockets/` holds the connection code, and `events/domain-events.ts` carries news from the services to it.
 
+## Portal, knowledge base and files
+
+See [portal.md](portal.md), [knowledge-base.md](knowledge-base.md) and [attachments.md](attachments.md). `modules/portal/` holds only routes and the login for customers. `storage/` holds the two places where files can be.
+
 ## SLA, background jobs and notifications
 
 See [sla.md](sla.md) and [background-jobs.md](background-jobs.md). `jobs/` holds what the worker does, and `queues/` how work gets there.
@@ -75,6 +79,7 @@ Services must not import each other in a circle. Where two modules need each oth
 | `notifications/notification.service.ts`     | `notifications/notification-delivery.service.ts` |
 | `tickets/ticket-records.service.ts`         | `tickets/ticket.service.ts`                      |
 | `conversations/message-records.service.ts`  | `conversations/conversation.service.ts`          |
+| `attachments/attachment-records.service.ts` | `attachments/attachment.service.ts`              |
 
 `organizations/workspace-access.service.ts` answers one question for everyone: which workspaces can this person open?
 

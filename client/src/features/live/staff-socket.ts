@@ -5,7 +5,7 @@ import {
   type StaffServerEvents,
 } from '@deskora/shared';
 import { io, type Socket } from 'socket.io-client';
-import { socketOrigin } from '../../services/base-query';
+import { socketOrigin } from '../../services/authorized-query';
 
 export type StaffSocket = Socket<StaffServerEvents, StaffClientEvents>;
 

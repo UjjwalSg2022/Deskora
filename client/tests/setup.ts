@@ -8,6 +8,16 @@ import { forgetSockets, openFakeSocket } from './fake-socket';
 // Tests play the server of the live connection themselves.
 vi.mock('socket.io-client', () => ({ io: openFakeSocket }));
 
+// Vitest 5.1 cannot send a file of this jsdom. The end-to-end tests upload real ones.
+vi.mock('../src/features/attachments/file-form', async (load) => ({
+  ...(await load<object>()),
+  fileForm: ({ name }: File) => {
+    const form = new FormData();
+    form.append('file', name);
+    return form;
+  },
+}));
+
 // The first test of a file also loads the code of its page, which is slow on a busy machine.
 configure({ asyncUtilTimeout: 5_000 });
 
@@ -21,6 +31,7 @@ Object.assign(Element.prototype, {
   scrollIntoView: () => undefined,
   scrollTo: () => undefined,
 });
+window.scrollTo = () => undefined;
 globalThis.ResizeObserver ??= class {
   observe() {}
   unobserve() {}

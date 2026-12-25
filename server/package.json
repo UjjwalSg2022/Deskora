@@ -14,7 +14,6 @@
     "demo:workspaces": "tsx scripts/workspace-demo.ts",
     "demo:tickets": "tsx scripts/ticket-demo.ts",
     "demo:conversations": "tsx --env-file-if-exists=.env scripts/conversation-demo.ts",
-    "demo:customer": "tsx --env-file-if-exists=.env scripts/customer-chat.ts",
     "demo:sla": "tsx --env-file-if-exists=.env scripts/sla-demo.ts",
     "migrate:categories": "tsx --env-file-if-exists=.env scripts/add-starter-categories.ts",
     "migrate:sla": "tsx --env-file-if-exists=.env scripts/add-default-sla-policies.ts",

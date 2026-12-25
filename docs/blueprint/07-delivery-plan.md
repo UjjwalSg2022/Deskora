@@ -89,7 +89,7 @@ flowchart LR
 | Tickets | `/tickets` | All | All | In scope |
 | Ticket detail | `/tickets/:number` | Yes | Yes | In scope |
 | Customers | `/customers`, `/customers/:id` | Yes | Yes | In scope |
-| Knowledge base | `/articles`, `/articles/:id/edit` | Yes | Yes | Read only |
+| Knowledge base | `/articles`, `/articles/new`, `/articles/:id`, `/articles/:id/edit` | Yes | Yes | Read only |
 | Reports | `/reports/:type` | Yes | Yes | Team leads: team report |
 | Notifications | `/notifications` | Yes | Yes | Yes |
 | Members and teams | `/settings/members`, `/settings/teams` | Yes | Yes | Hidden |
@@ -99,7 +99,7 @@ flowchart LR
 | Audit log | `/settings/audit-log` | Yes | Hidden | Hidden |
 | My account | `/account` | Yes | Yes | Yes |
 
-**Portal**, under `/portal/:orgSlug`: help center home, `/articles/:articleSlug`, `/login`, `/register`, `/activate`, `/forgot-password`, `/reset-password`, `/tickets`, `/tickets/new`, `/tickets/:id` and `/account`.
+**Portal**, under `/portal/:orgSlug`: help center home, `/articles/:articleSlug`, `/login`, `/register`, `/activate`, `/forgot-password`, `/reset-password`, `/tickets`, `/tickets/new`, `/tickets/:id`, `/notifications` and `/account`.
 
 **Ticket screen layout.** From 1280 px it has three columns: queue, conversation, and details with customer, SLA and properties. Under 1280 px the queue is a separate page. Under 1024 px the details become a drawer.
 

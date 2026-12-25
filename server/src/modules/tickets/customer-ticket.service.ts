@@ -15,7 +15,6 @@ import { customerActor } from '../../tenancy/history-fields';
 import { AppError } from '../../utils/app-error';
 import { isDuplicateKey } from '../../utils/mongo-errors';
 import * as taxonomy from '../taxonomy/taxonomy-records.service';
-import * as records from './ticket-records.service';
 import * as repository from './ticket.repository';
 import * as tickets from './ticket.service';
 import * as writer from './ticket-writer';
@@ -89,8 +88,8 @@ export async function rate(
       await writer.addActivity(customer, customerActor(customer), ticket, 'rated', [
         { field: 'score', to: score },
       ]);
-      // The ticket itself is the same, but open screens show the rating.
-      records.publishChange(customer, ticket, ticket);
+      // The rating is stored next to the ticket. A new version tells open screens to load it.
+      await writer.save(customer, ticket, {});
       return toRating(rating);
     });
   } catch (error) {

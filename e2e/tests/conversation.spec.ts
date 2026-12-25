@@ -7,7 +7,6 @@ import {
   test,
 } from '../support/fixtures';
 
-/** The customer side has no screens yet. It is covered by realtime.test.ts in the server. */
 test('two people work on one ticket and see each other live', async ({ page: asha }) => {
   await signUp(asha, 'Asha');
   const app = await createWorkspace(asha, 'Acme');

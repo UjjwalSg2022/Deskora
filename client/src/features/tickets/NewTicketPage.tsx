@@ -2,6 +2,7 @@ import {
   createCustomerSchema,
   createTicketSchema,
   TICKET_PRIORITIES,
+  type Attachment,
   type PersonRef,
 } from '@deskora/shared';
 import { useState } from 'react';
@@ -14,6 +15,8 @@ import { SelectField, TextAreaField, TextField } from '../../components/ui/Field
 import { useApiForm } from '../../hooks/use-api-form';
 import { useToast } from '../../hooks/use-toast';
 import { PRIORITY_LABELS } from '../../utils/labels';
+import { useDiscardFileMutation, useUploadFileMutation } from '../attachments/attachment-api';
+import { FilePicker } from '../attachments/FilePicker';
 import { CustomerPicker } from '../customers/CustomerPicker';
 import { useListCategoriesQuery } from '../taxonomy/taxonomy-api';
 import { useActiveTeams } from '../teams/use-active-teams';
@@ -61,6 +64,10 @@ export function NewTicketPage() {
   const { data: categories } = useListCategoriesQuery();
   const [create] = useCreateTicketMutation();
   const toast = useToast();
+  const [upload] = useUploadFileMutation();
+  const [discard] = useDiscardFileMutation();
+  const [files, setFiles] = useState<Attachment[]>([]);
+  const [uploading, setUploading] = useState(false);
 
   const { register, control, setValue, errors, formProps } = useApiForm(formSchema, {
     defaultValues: {
@@ -82,6 +89,7 @@ export function NewTicketPage() {
         description: form.description,
         priority: form.priority,
         tagIds: form.tagIds,
+        attachmentIds: files.map(({ id }) => id),
         ...(form.customerKind === 'known'
           ? { customerId: form.customerId }
           : { customer: { name: form.customerName, email: form.customerEmail } }),
@@ -109,7 +117,12 @@ export function NewTicketPage() {
   return (
     <Page title="New ticket" width="narrow">
       <div className="border-line bg-surface rounded-card border p-4 sm:p-6">
-        <Form {...formProps} submitLabel="Create ticket" onCancel={() => void navigate(-1)}>
+        <Form
+          {...formProps}
+          busy={formProps.busy || uploading}
+          submitLabel="Create ticket"
+          onCancel={() => void navigate(-1)}
+        >
           <fieldset>
             <legend className="sr-only">Who needs help?</legend>
             <div className="bg-neutral-soft rounded-control mb-3 inline-flex p-0.5">
@@ -166,6 +179,15 @@ export function NewTicketPage() {
             label="Description"
             error={errors.description?.message}
             {...register('description')}
+          />
+          <FilePicker
+            files={files}
+            onAdd={(file) => setFiles((before) => [...before, file])}
+            onRemove={({ id }) => setFiles((before) => before.filter((file) => file.id !== id))}
+            upload={(file) => upload(file).unwrap()}
+            discard={(id) => discard(id).unwrap()}
+            onBusy={setUploading}
+            disabled={formProps.busy}
           />
           <div className="grid gap-4 sm:grid-cols-2">
             <SelectField label="Priority" {...register('priority')}>

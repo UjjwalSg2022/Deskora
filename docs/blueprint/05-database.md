@@ -293,7 +293,7 @@ History shown to staff on the ticket. It cannot be edited.
 | `type` | `public`, `internal_note` | Yes | Customers can only write `public` |
 | `author` | Actor | Yes |  |
 | `body` | String | Yes | 1 to 10,000 characters of Markdown; raw HTML is not rendered |
-| `attachmentIds` | List of ObjectId | Yes | Up to 5; from Phase 8 |
+| `attachmentIds` | List of ObjectId | Yes | Up to 5 |
 | `clientMessageId` | String (UUID) | Yes | Makes retries safe |
 
 - **Indexes:** `{ organizationId, ticketId, createdAt, _id }`; `{ organizationId, ticketId, type, createdAt }`; unique `{ organizationId, ticketId, author.id, clientMessageId }`.
@@ -319,13 +319,13 @@ How far each person has read. Unread count is the number of newer messages by ot
 | `messageId` | ObjectId, `messages` | No | Empty when attached to the ticket description |
 | `uploadedBy` | Actor | Yes | Only the uploader can link it |
 | `visibility` | `public`, `internal` | No | Copied from the message when linked |
-| `status` | `uploaded`, `linked` | Yes |  |
+| `expiresAt` | Date | No | 24 hours after the upload; empty as soon as it is linked |
 | `fileName` | String | Yes | Cleaned, up to 200 characters |
 | `mimeType`, `sizeBytes` | String, Number | Yes | Detected type; up to 10 MB |
-| `storageKey`, `resourceType` | String | Yes | Cloudinary ID; never sent to clients |
+| `storageKey` | String | Yes | Where the storage keeps it; never sent to clients |
 
-- **Indexes:** `{ organizationId, ticketId }`; `{ organizationId, messageId }`; `{ status, createdAt }` for cleanup.
-- **Lifecycle:** files not linked within 24 hours are deleted from Cloudinary and MongoDB.
+- **Indexes:** `{ organizationId, ticketId }`; `{ organizationId, messageId }`; partial `{ expiresAt }` for cleanup.
+- **Lifecycle:** files not linked within 24 hours are deleted from the storage and MongoDB.
 
 ### ticketRatings
 
@@ -490,7 +490,7 @@ Security and administration events, separate from ticket history.
 | Notifications | 90 days | TTL index |
 | Audit logs | 1 year | TTL index |
 | Deleted tickets | 30 days | Daily purge |
-| Files never linked | 24 hours | Daily cleanup |
+| Files never linked | 24 hours | Hourly cleanup |
 | Deleted organization | 30 days | Daily purge across all 20 tenant collections, then its customer sessions and tokens |
 | Analytics cache | 60 seconds | Redis expiry |
 

@@ -50,21 +50,63 @@ const components: Components = {
   ),
   code: ({ children }) => <code className="font-mono text-[0.92em]">{children}</code>,
   table: ({ children }) => (
-    <table className="block max-w-full overflow-x-auto [&_:is(td,th)]:border [&_:is(td,th)]:px-2 [&_:is(td,th)]:py-1 [&_:is(td,th)]:text-left">
+    <table className="block max-w-full overflow-x-auto [&_:is(td,th)]:border-line-strong [&_:is(td,th)]:border [&_:is(td,th)]:px-2 [&_:is(td,th)]:py-1 [&_:is(td,th)]:text-left">
       {children}
     </table>
   ),
   hr: () => <hr className="border-line" />,
 };
 
+const Heading2 = ({ children }: { children?: ReactNode }) => (
+  <h2 className="pt-3 text-xl leading-7 font-semibold tracking-tight">{children}</h2>
+);
+const Heading4 = ({ children }: { children?: ReactNode }) => (
+  <h4 className="pt-1 font-semibold">{children}</h4>
+);
+
+/** An article is written by the company itself, so it can have headings and pictures. */
+const articleComponents: Components = {
+  ...components,
+  // The title of the page is the only h1.
+  h1: Heading2,
+  h2: Heading2,
+  h3: ({ children }) => <h3 className="pt-2 text-lg font-semibold">{children}</h3>,
+  h4: Heading4,
+  h5: Heading4,
+  h6: Heading4,
+  img: ({ src, alt }) =>
+    typeof src === 'string' && src.startsWith('https://') ? (
+      <img
+        src={src}
+        alt={alt ?? ''}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        className="border-line rounded-card max-w-full border"
+      />
+    ) : (
+      <>{alt}</>
+    ),
+};
+
+const LOOKS = {
+  message: { components, className: 'space-y-2.5 leading-6' },
+  article: { components: articleComponents, className: 'space-y-4 text-base leading-7' },
+};
+
+interface MarkdownProps {
+  look?: keyof typeof LOOKS;
+  children: string;
+}
+
 /**
  * Text that anybody may have written. HTML in it is shown as text and never becomes part
  * of the page, and links with a protocol such as `javascript:` lose their address.
  */
-export function Markdown({ children }: { children: string }) {
+export function Markdown({ look = 'message', children }: MarkdownProps) {
+  const { components: parts, className } = LOOKS[look];
   return (
-    <div className="space-y-2.5 leading-6 [overflow-wrap:anywhere]">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+    <div className={`[overflow-wrap:anywhere] ${className}`}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={parts}>
         {children}
       </ReactMarkdown>
     </div>

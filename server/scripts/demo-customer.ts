@@ -9,8 +9,8 @@ import * as sessions from '../src/modules/auth/session.service';
 import { SERVER } from './demo-client';
 
 /**
- * Signs in the customer of a ticket. The customer login comes in Phase 8 and no route gives
- * out such a token before, so this writes the session into the database of this computer.
+ * Signs in the customer of a ticket without a password and an email, so that a demo runs
+ * without a pause. It writes the session into the database of this computer.
  */
 export async function signInCustomerOf(slug: string, ticketNumber: number) {
   const env = parseEnv(process.env);

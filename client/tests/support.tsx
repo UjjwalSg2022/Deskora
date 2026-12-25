@@ -25,6 +25,7 @@ export const idOf = (number: number) => number.toString(16).padStart(24, '0');
 
 export const url = (path: string) => `*/api/v1${path}`;
 export const ok = (data: unknown, meta?: object) => HttpResponse.json({ data, meta });
+export const noContent = () => new HttpResponse(null, { status: 204 });
 export const page = (data: unknown[]) =>
   ok(data, { page: 1, limit: 25, total: data.length, totalPages: data.length ? 1 : 0 });
 /** Newest first, like the API. */
@@ -82,6 +83,8 @@ export const ticket = (changes: Partial<TicketDetail> = {}): TicketDetail => {
     lastMessageAt: null,
     unreadCount: 0,
     sla: null,
+    attachments: [],
+    rating: null,
     deletedAt: null,
     resolvedAt: null,
     closedAt: null,
@@ -135,6 +138,7 @@ export const message = (changes: Partial<Message> = {}): Message => {
     type: 'public',
     author: { kind: 'customer', id: idOf(51), name: 'Tom Becker' },
     body: `Message ${messageCounter}`,
+    attachments: [],
     clientMessageId: `client-${messageCounter}`,
     createdAt: new Date(Date.UTC(2026, 11, 24, 9, messageCounter)).toISOString(),
     ...changes,
@@ -176,7 +180,7 @@ export function signIn(current: CurrentUser = me()): void {
     http.get(url('/notifications/unread-count'), () => ok({ count: 0 })),
     http.get(url('/workspaces/:id/members'), () => page([])),
     http.get(url('/tickets/:id/messages'), () => messagePage([])),
-    http.post(url('/tickets/:id/read'), () => new HttpResponse(null, { status: 204 })),
+    http.post(url('/tickets/:id/read'), noContent),
     http.get(url('/tickets/:id/activity'), () => ok([], { nextCursor: null, hasMore: false })),
   );
 }

@@ -13,6 +13,7 @@ import { TimezoneField } from '../../components/shared/TimezoneField';
 import { Button } from '../../components/ui/Button';
 import { Dialog } from '../../components/ui/Dialog';
 import { PasswordField, SelectField, TextField } from '../../components/ui/Field';
+import { Pill } from '../../components/ui/Pill';
 import { useApiForm } from '../../hooks/use-api-form';
 import { useToast } from '../../hooks/use-toast';
 import { useListMembersQuery } from '../members/member-api';
@@ -48,6 +49,7 @@ export function GeneralSettingsPage() {
         <>
           <Details key={data.id} workspace={data} />
           <Rules key={`rules-${data.id}`} workspace={data} />
+          <PortalSettings workspace={data} />
           <Section
             title="Ownership"
             description="A workspace has one owner. After a transfer you become an admin."
@@ -149,6 +151,53 @@ function Rules({ workspace }: { workspace: Workspace }) {
           Admins can change SLA policies and business hours
         </label>
       </Form>
+    </Section>
+  );
+}
+
+function PortalSettings({ workspace }: { workspace: Workspace }) {
+  const [update, { isLoading }] = useUpdateWorkspaceMutation();
+  const toast = useToast();
+  const { portalEnabled } = workspace.settings;
+  const address = `${window.location.origin}/portal/${workspace.slug}`;
+  return (
+    <Section
+      title="Customer portal"
+      description="A help center for everybody, and a place where customers write to you and follow their tickets."
+      actions={
+        <Pill tone={portalEnabled ? 'success' : 'neutral'}>
+          {portalEnabled ? 'Open' : 'Closed'}
+        </Pill>
+      }
+    >
+      <p className="mb-4 break-all">
+        {portalEnabled ? (
+          <a
+            href={address}
+            target="_blank"
+            rel="noreferrer"
+            className="text-accent font-medium underline underline-offset-4"
+          >
+            {address}
+          </a>
+        ) : (
+          <span className="text-ink-muted">
+            Nobody can open it now, and customers get no emails.
+          </span>
+        )}
+      </p>
+      <Button
+        variant="secondary"
+        busy={isLoading}
+        onClick={() =>
+          void update({ workspaceId: workspace.id, settings: { portalEnabled: !portalEnabled } })
+            .unwrap()
+            .then(() => toast.success(portalEnabled ? 'Portal closed.' : 'Portal opened.'))
+            .catch(toast.error)
+        }
+      >
+        {portalEnabled ? 'Close the portal' : 'Open the portal'}
+      </Button>
     </Section>
   );
 }

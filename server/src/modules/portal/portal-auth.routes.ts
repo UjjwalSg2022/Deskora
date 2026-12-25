@@ -159,6 +159,14 @@ export function portalAuthRoutes(dependencies: PortalAuthRoutesDependencies): Ro
     res.status(204).end();
   };
 
+  /** Most visitors have no account. They must not use up the refreshes of their whole office. */
+  const withSession: Handler = (req, _res, next) => {
+    if (!cookieOf(portalOf(req).slug).read(req)) {
+      throw new AppError('REFRESH_INVALID', 'Please log in to continue.');
+    }
+    next();
+  };
+
   const fromOurApp = cookieGuard(dependencies.allowedOrigins) as Handler;
   const router = Router();
   router.post(
@@ -199,7 +207,14 @@ export function portalAuthRoutes(dependencies: PortalAuthRoutesDependencies): Ro
     loginPerAccount,
     login,
   );
-  router.post('/:orgSlug/auth/refresh', fromOurApp, openPortal, refreshPerSession, refresh);
+  router.post(
+    '/:orgSlug/auth/refresh',
+    fromOurApp,
+    openPortal,
+    withSession,
+    refreshPerSession,
+    refresh,
+  );
   router.post('/:orgSlug/auth/logout', fromOurApp, openPortal, logout);
 
   router.get('/:orgSlug/me', inPortal, getProfile);
