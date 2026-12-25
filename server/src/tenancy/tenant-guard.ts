@@ -11,6 +11,7 @@ const SYSTEM_SCOPES = [
   'sla-sweeper',
   'ticket-autoclose',
   'retention-purge',
+  'file-cleanup',
 ] as const;
 export type SystemScope = (typeof SYSTEM_SCOPES)[number];
 

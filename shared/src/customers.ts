@@ -1,20 +1,18 @@
 import { z } from 'zod';
-import { email, hasChanges, NO_CHANGES, pageLimit, pageNumber, personName } from './fields';
+import {
+  company,
+  email,
+  hasChanges,
+  NO_CHANGES,
+  pageLimit,
+  pageNumber,
+  personName,
+  phone,
+} from './fields';
 import type { TicketStatus } from './tickets';
 
 export const CUSTOMER_STATUSES = ['active', 'blocked', 'anonymised'] as const;
 export type CustomerStatus = (typeof CUSTOMER_STATUSES)[number];
-
-const phone = z
-  .string()
-  .trim()
-  .max(20, 'Enter at most 20 characters.')
-  .regex(/^\+?[\d\s().-]{5,}$/, 'Enter a phone number such as +91 98765 43210.');
-const company = z
-  .string()
-  .trim()
-  .min(1, 'Enter a company name.')
-  .max(80, 'Enter at most 80 characters.');
 
 export const listCustomersSchema = z.strictObject({
   search: z.string().trim().min(1).max(100).optional(),

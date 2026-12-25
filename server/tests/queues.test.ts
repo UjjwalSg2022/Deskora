@@ -47,9 +47,9 @@ const message: EmailMessage = {
 };
 
 async function work(options: { ensureSchedulesMs?: number; logger?: pino.Logger } = {}) {
-  const { logger } = t.dependencies();
-  const { APP_URL: appUrl } = env;
-  const workers = await startWorkers({ redis, logger, mailer: direct, queues, appUrl, ...options });
+  const { logger, storage } = t.dependencies();
+  const shared = { redis, logger, storage, mailer: direct, queues, appUrl: env.APP_URL };
+  const workers = await startWorkers({ ...shared, ...options });
   cleanUp.unshift(() => workers.close());
   return workers;
 }

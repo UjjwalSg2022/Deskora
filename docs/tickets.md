@@ -1,21 +1,22 @@
 # Tickets
 
-How tickets, customers, categories and tags work, as built in Phase 4. Deadlines are described in [sla.md](sla.md). The endpoints are listed in [blueprint/06-api.md](blueprint/06-api.md), and the permission matrix is in [blueprint/03-permissions.md](blueprint/03-permissions.md). Tenant isolation works as described in [workspaces.md](workspaces.md).
+How tickets, customers, categories and tags work, as built in Phase 4. Deadlines are described in [sla.md](sla.md). The endpoints are listed in [blueprint/06-api.md](blueprint/06-api.md), and the permission matrix is in [blueprint/03-permissions.md](blueprint/03-permissions.md). Replies and notes are in [conversations.md](conversations.md), files in [attachments.md](attachments.md), and the side of the customer in [portal.md](portal.md). Tenant isolation works as described in [workspaces.md](workspaces.md).
 
 ## The files
 
-| File in `server/src/modules/`       | What it holds                                                      |
-| ----------------------------------- | ------------------------------------------------------------------ |
-| `tickets/ticket.service.ts`         | The rules: create, edit, assign, status, bulk, delete, history     |
-| `tickets/ticket-writer.ts`          | The one way to save a ticket: with its clocks, version and history |
-| `tickets/ticket-access.ts`          | Who may see a ticket, for notifications                            |
-| `tickets/ticket-jobs.service.ts`    | What the jobs do: check deadlines, close, erase                    |
-| `tickets/ticket.repository.ts`      | Every query, including who may see which ticket                    |
-| `tickets/ticket.view.ts`            | Turns stored tickets into answers, with names loaded in batches    |
-| `tickets/ticket-records.service.ts` | What teams, members, customers and tags need from tickets          |
-| `customers/`                        | People who ask for help. They are not staff users                  |
-| `taxonomy/`                         | Categories and tags                                                |
-| `shared/src/tickets.ts`             | Input rules, response types and the status table, for both sides   |
+| File in `server/src/modules/`        | What it holds                                                      |
+| ------------------------------------ | ------------------------------------------------------------------ |
+| `tickets/ticket.service.ts`          | The rules: create, edit, assign, status, bulk, delete, history     |
+| `tickets/ticket-writer.ts`           | The one way to save a ticket: with its clocks, version and history |
+| `tickets/ticket-access.ts`           | Who may see a ticket, for notifications                            |
+| `tickets/ticket-jobs.service.ts`     | What the jobs do: check deadlines, close, erase                    |
+| `tickets/ticket.repository.ts`       | Every query, including who may see which ticket                    |
+| `tickets/ticket.view.ts`             | Turns stored tickets into answers, with names loaded in batches    |
+| `tickets/customer-ticket.service.ts` | What a customer may do: create, read and rate their own tickets    |
+| `tickets/ticket-records.service.ts`  | What teams, members, customers and tags need from tickets          |
+| `customers/`                         | People who ask for help. They are not staff users                  |
+| `taxonomy/`                          | Categories and tags                                                |
+| `shared/src/tickets.ts`              | Input rules, response types and the status table, for both sides   |
 
 ## Lifecycle
 
@@ -83,7 +84,6 @@ It skips every workspace that already has a category, so it is safe to run again
 
 ## Known limitations
 
-- Customers cannot log in or create tickets themselves until Phase 8. There are no attachments until Phase 8. Replies and notes are described in [conversations.md](conversations.md).
 - Search finds whole words, not parts of words: `invoice` does not find `invoices`. A list with a search and many matches is sorted in memory.
 - Anonymising does not look for personal data inside a subject, a description or the reason of a block.
 - If a ticket is created for a team at the very moment that the team is archived, it can stay in the archived team. Owners and admins still see it and can move it.

@@ -1,9 +1,9 @@
-import { MAX_MESSAGE_LENGTH, MESSAGE_TYPES } from '@deskora/shared';
+import { MAX_FILES, MAX_MESSAGE_LENGTH, MESSAGE_TYPES } from '@deskora/shared';
 import { model, Schema, type HydratedDocument, type InferSchemaType } from 'mongoose';
 import { actorField } from '../../tenancy/history-fields';
 import { tenantField, tenantGuard } from '../../tenancy/tenant-guard';
 
-/** Written once, never changed. Attachments join in Phase 8. */
+/** Written once, never changed. */
 const messageSchema = new Schema({
   ...tenantField,
   ticketId: { type: Schema.Types.ObjectId, required: true },
@@ -11,6 +11,11 @@ const messageSchema = new Schema({
   author: actorField,
   body: { type: String, required: true, maxlength: MAX_MESSAGE_LENGTH },
   clientMessageId: { type: String, required: true },
+  attachmentIds: {
+    type: [Schema.Types.ObjectId],
+    default: [],
+    validate: (ids: unknown[]) => ids.length <= MAX_FILES,
+  },
   // Set by the service, so that it is the same moment as on the ticket.
   createdAt: { type: Date, required: true, immutable: true },
 });

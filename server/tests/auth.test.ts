@@ -21,6 +21,7 @@ import { connectRedis } from '../src/config/redis';
 import { AuthTokenModel } from '../src/modules/auth/auth-token.model';
 import { SessionModel } from '../src/modules/auth/session.model';
 import { UserModel } from '../src/modules/users/user.model';
+import { createFileStorage } from '../src/storage/file-storage';
 import { createBackground } from '../src/utils/background';
 
 // These tests use the real MongoDB and Redis from docker-compose.yml. Only email is faked.
@@ -51,6 +52,7 @@ function buildApp(overrides: Partial<Env> = {}) {
     logger,
     redis,
     background,
+    storage: createFileStorage(env),
     mailer: { send: (message) => mailer.send(message) },
     readinessChecks: {},
   });

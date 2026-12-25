@@ -30,6 +30,8 @@ const KEEP_FAILED = { removeOnComplete: true, removeOnFail: { age: 14 * DAY_SECO
 export const SCHEDULES = [
   { queue: 'sla', name: 'sweep', repeat: { every: MINUTE_MS } },
   { queue: 'maintenance', name: 'auto-close', repeat: { every: 15 * MINUTE_MS } },
+  // Files that were uploaded and never sent.
+  { queue: 'maintenance', name: 'clean-files', repeat: { every: 60 * MINUTE_MS } },
   // At night in most places where Deskora is used, and never twice a day.
   { queue: 'maintenance', name: 'purge', repeat: { pattern: '30 21 * * *', tz: 'UTC' } },
 ] as const;

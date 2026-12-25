@@ -66,6 +66,8 @@ export function describeActivity({ type, changes }: TicketActivity, names: Names
       ];
       return parts.filter(Boolean).join(' and ');
     }
+    case 'rated':
+      return `rated the answer ${String(change('score')?.to)} out of 5`;
     case 'deleted':
       return 'deleted the ticket';
     case 'restored':

@@ -18,6 +18,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runInTransaction } from '../src/config/database';
 import { publish } from '../src/events/domain-events';
 import { createPortalTokens } from '../src/modules/auth/access-token';
+import { customerPrincipal, customersOf } from '../src/modules/auth/principal';
+import * as sessions from '../src/modules/auth/session.service';
 import { deliver } from '../src/modules/notifications/notification-delivery.service';
 import { createRealtime, type Realtime } from '../src/sockets/realtime';
 import {
@@ -201,7 +203,8 @@ describe('connecting', () => {
     expect(await outcome(start(STAFF_NAMESPACE, stranger.accessToken))).toBe(
       'WORKSPACE_ACCESS_DENIED',
     );
-    await t.as(world.owner).post(`/customers/${ticket.customer.id}/block`).expect(200);
+    const settings = { settings: { portalEnabled: false } };
+    await t.as(world.owner).patch(`/workspaces/${world.org}`, settings).expect(200);
     expect(await outcome(start(PORTAL_NAMESPACE, customer.accessToken))).toBe('NOT_FOUND');
   });
 
@@ -250,6 +253,7 @@ describe('messages', () => {
         id: answer.id,
         ticketId: ticket.id,
         body: 'Hello Meera',
+        attachments: [],
         author: { kind: 'staff', name: 'Ravi Kumar' },
         clientMessageId: answer.clientMessageId,
         createdAt: answer.createdAt,
@@ -496,6 +500,29 @@ describe('ticket news', () => {
     }
   });
 
+  it('sends the notification of a customer to nobody else', async () => {
+    const { world, owner, ticket, customer } = await setUp();
+    const another = await h.createCustomer(owner, 'Mira');
+    const mira = await connectCustomer(await h.signInCustomer(world.org, another.id));
+    const [portal, secondTab] = [await connectCustomer(customer), await connectCustomer(customer)];
+    const staff = await connectStaff(owner);
+    const event = { type: 'agent_replied', ticketId: ticket.id, key: 'x' } as const;
+    await deliver({ ...event, organizationId: world.org }, () => Promise.resolve());
+    const everybody = [mira, portal, secondTab, staff];
+    await Promise.all(everybody.map(settle));
+    for (const client of [portal, secondTab]) {
+      expect(client.of('notification.created')).toMatchObject([
+        { type: 'agent_replied', ticket: { id: ticket.id }, readAt: null },
+      ]);
+    }
+    await t.as(customer).post('/portal/acme/notifications/read-all').expect(204);
+    await Promise.all(everybody.map(settle));
+    expect(secondTab.events.map(({ name }) => name)).toContain('notifications.read');
+    for (const client of [mira, staff]) {
+      expect(client.events.map(({ name }) => name).join()).not.toContain('notification');
+    }
+  });
+
   it('ends the unread mark in the other tabs of the same person only', async () => {
     const { owner, agent, ticket } = await setUp();
     const [tab, other] = await Promise.all([connectStaff(agent), connectStaff(owner)]);
@@ -653,6 +680,24 @@ describe('losing access ends the connection', () => {
     await t.as(scene.owner).post(`/customers/${scene.ticket.customer.id}/block`).expect(200);
     await isClosed(portal);
     expect(staff.socket.connected).toBe(true);
+  });
+
+  it('a customer who logs out, or changes the password elsewhere', async () => {
+    const { world, ticket } = scene;
+    const customer = { organizationId: world.org, customerId: ticket.customer.id };
+    const second = await h.signInCustomer(world.org, ticket.customer.id);
+    const third = await h.signInCustomer(world.org, ticket.customer.id);
+    const [one, two, three] = await Promise.all(
+      [scene.customer, second, third].map(connectCustomer),
+    );
+    await sessions.endByToken(customersOf(world.org), scene.customer.refreshToken);
+    await isClosed(one!);
+    expect([two!.socket.connected, three!.socket.connected]).toEqual([true, true]);
+    const principal = customerPrincipal(customer.organizationId, customer.customerId);
+    const keep = sessions.sessionIdOf(third.refreshToken)!;
+    await sessions.endOthers(principal, keep, 'password_changed');
+    await isClosed(two!);
+    expect(three!.socket.connected).toBe(true);
   });
 
   it('a workspace that is closed', async () => {

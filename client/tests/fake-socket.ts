@@ -1,4 +1,4 @@
-import type { SocketReply, StaffServerEvents } from '@deskora/shared';
+import type { PortalServerEvents, SocketReply, StaffServerEvents } from '@deskora/shared';
 import { act } from '@testing-library/react';
 
 type Listener = (...input: never[]) => void;
@@ -75,6 +75,13 @@ class FakeSocket {
   receive<E extends keyof StaffServerEvents>(event: E, ...input: Parameters<StaffServerEvents[E]>) {
     this.tell(event, ...input);
   }
+  /** The same for a connection of a customer. */
+  receiveInPortal<E extends keyof PortalServerEvents>(
+    event: E,
+    ...input: Parameters<PortalServerEvents[E]>
+  ) {
+    this.tell(event, ...input);
+  }
   sentOf(event: string): unknown[] {
     return this.sent.filter((item) => item.event === event).map(({ input }) => input);
   }
@@ -97,4 +104,5 @@ export function socketNow(): FakeSocket {
   if (!socket) throw new Error('No live connection was opened');
   return socket;
 }
+export const noSocket = () => sockets.length === 0;
 export const forgetSockets = () => void (sockets = []);

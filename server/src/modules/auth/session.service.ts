@@ -3,6 +3,7 @@ import { publish } from '../../events/domain-events';
 import { AppError } from '../../utils/app-error';
 import { isObjectId } from '../../utils/object-id';
 import { createSecret, sha256 } from '../../utils/secrets';
+import { customerPrincipal, userPrincipal, type Audience, type Principal } from './principal';
 import type { RevokedReason } from './session.model';
 import * as repository from './session.repository';
 
@@ -24,7 +25,7 @@ export interface RefreshToken {
 
 export interface RotationResult {
   sessionId: string;
-  userId: string;
+  principalId: string;
   lastOrganizationId: string | null;
   /** Missing when a parallel request already replaced the token. */
   refreshToken?: RefreshToken;
@@ -42,7 +43,7 @@ export function sessionIdOf(refreshToken: string | undefined): string | undefine
 }
 
 async function start(
-  principal: repository.Principal,
+  principal: Principal,
   client: ClientInfo,
   lastOrganizationId: string | null,
 ): Promise<{ sessionId: string; refreshToken: RefreshToken }> {
@@ -69,39 +70,37 @@ export async function create(
   userId: string,
   client: ClientInfo,
   lastOrganizationId: string | null,
-): Promise<Required<RotationResult>> {
-  const user = { principalType: 'user' as const, principalId: userId };
-  return { userId, lastOrganizationId, ...(await start(user, client, lastOrganizationId)) };
+): Promise<{ sessionId: string; refreshToken: RefreshToken }> {
+  return start(userPrincipal(userId), client, lastOrganizationId);
 }
 
 interface CustomerInOrganization {
   customerId: string;
   organizationId: string;
 }
-const customerPrincipal = ({ customerId, organizationId }: CustomerInOrganization) => ({
-  principalType: 'customer' as const,
-  principalId: customerId,
-  organizationId,
-});
 
-/** The portal login of Phase 8 calls this. No route does yet. */
-export const createForCustomer = (customer: CustomerInOrganization, client: ClientInfo) =>
-  start(customerPrincipal(customer), client, null);
+export const createForCustomer = (
+  { organizationId, customerId }: CustomerInOrganization,
+  client: ClientInfo,
+) => start(customerPrincipal(organizationId, customerId), client, null);
 
 /** Swaps the refresh token for a new one, or ends the session if an old one comes back. */
-export async function rotate(token: string | undefined): Promise<RotationResult> {
+export async function rotate(
+  audience: Audience,
+  token: string | undefined,
+): Promise<RotationResult> {
   const invalid = new AppError('REFRESH_INVALID', 'Your session has ended. Please log in again.');
   const sessionId = sessionIdOf(token);
   if (!token || !sessionId) throw invalid;
 
-  const session = await repository.findActive(sessionId);
+  const session = await repository.findActive(sessionId, audience);
   if (!session) throw invalid;
 
   const hash = sha256(token);
   const now = new Date();
   const owner = {
     sessionId,
-    userId: session.principalId.toString(),
+    principalId: session.principalId.toString(),
     lastOrganizationId: session.lastOrganizationId?.toString() ?? null,
   };
   const value = createToken(sessionId);
@@ -117,7 +116,7 @@ export async function rotate(token: string | undefined): Promise<RotationResult>
   if (replaced) return { ...owner, refreshToken: { value, expiresAt } };
 
   // Read again: a parallel request may have replaced the token a moment ago.
-  const latest = await repository.findActive(sessionId);
+  const latest = await repository.findActive(sessionId, audience);
   if (!latest) throw invalid;
   const isRecent = now.getTime() - latest.rotatedAt.getTime() <= REUSE_GRACE_MS;
   if (latest.previousTokenHash === hash && isRecent) return owner;
@@ -131,17 +130,19 @@ export async function rotate(token: string | undefined): Promise<RotationResult>
 }
 
 export const isActive = (sessionId: string, userId: string) =>
-  repository.existsActive(sessionId, { principalType: 'user', principalId: userId });
-export const isActiveForCustomer = (sessionId: string, customer: CustomerInOrganization) =>
-  repository.existsActive(sessionId, customerPrincipal(customer));
+  repository.existsActive(sessionId, userPrincipal(userId));
+export const isActiveForCustomer = (
+  sessionId: string,
+  { organizationId, customerId }: CustomerInOrganization,
+) => repository.existsActive(sessionId, customerPrincipal(organizationId, customerId));
 export const rememberWorkspace = repository.setLastOrganization;
 export const lastWorkspaceOf = repository.findLastOrganization;
 
 /** Never fails, so logging out always works. A wrong secret ends nothing. */
-export async function endByToken(token: string | undefined): Promise<void> {
+export async function endByToken(audience: Audience, token: string | undefined): Promise<void> {
   const sessionId = sessionIdOf(token);
   if (!token || !sessionId) return;
-  const session = await repository.findActive(sessionId);
+  const session = await repository.findActive(sessionId, audience);
   const hash = sha256(token);
   if (session && (session.tokenHash === hash || session.previousTokenHash === hash)) {
     await repository.revoke(sessionId, 'logout');
@@ -168,18 +169,18 @@ export async function endOne(sessionId: string, userId: string): Promise<void> {
   publish('sessions.ended', { sessionId });
 }
 
-export async function endAll(userId: string, reason: RevokedReason): Promise<void> {
-  await repository.revokeAll(userId, reason);
-  publish('sessions.ended', { userId });
+export async function endAll(principal: Principal, reason: RevokedReason): Promise<void> {
+  await repository.revokeAll(principal, reason);
+  publish('sessions.ended', { principal });
 }
 
 export async function endOthers(
-  userId: string,
+  principal: Principal,
   currentId: string,
   reason: RevokedReason,
 ): Promise<void> {
-  await repository.revokeAll(userId, reason, currentId);
-  publish('sessions.ended', { userId, exceptSessionId: currentId });
+  await repository.revokeAll(principal, reason, currentId);
+  publish('sessions.ended', { principal, exceptSessionId: currentId });
 }
 
 export { deleteForOrganization } from './session.repository';

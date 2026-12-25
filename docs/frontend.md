@@ -1,17 +1,17 @@
 # Frontend
 
-The React app in `client/`. It covers sign-up and login, workspaces, members, teams, categories, tags, customers, tickets with their conversation and deadlines, SLA policies, business hours, notifications, and a first dashboard.
+The React app in `client/`. It covers sign-up and login, workspaces, members, teams, categories, tags, customers, tickets with their conversation and deadlines, SLA policies, business hours, notifications, articles, a first dashboard, and the [customer portal](portal.md).
 
 ## Structure
 
-| Folder               | Holds                                                                                                             |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `app/`               | Routes, the store, and the providers around every page                                                            |
-| `features/`          | One folder for each subject, with its pages, its parts and its API calls (`ticket-api.ts`)                        |
-| `layouts/`           | The frame around pages: `AuthLayout` for login, `StaffLayout` with the navigation, `SettingsLayout` with its tabs |
-| `components/ui/`     | Buttons, fields, dialogs, menus. They know nothing about Deskora's data                                           |
-| `components/shared/` | Page frames, forms, and the loading, empty and error states                                                       |
-| `services/`          | The one place that talks to the API                                                                               |
+| Folder               | Holds                                                                                                                                           |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/`               | Routes, the store, and the providers around every page                                                                                          |
+| `features/`          | One folder for each subject, with its pages, its parts and its API calls (`ticket-api.ts`)                                                      |
+| `layouts/`           | The frame around pages: `AuthLayout` for login, `StaffLayout` with the navigation, `SettingsLayout` with its tabs, `PortalLayout` for customers |
+| `components/ui/`     | Buttons, fields, dialogs, menus. They know nothing about Deskora's data                                                                         |
+| `components/shared/` | Page frames, forms, and the loading, empty and error states                                                                                     |
+| `services/`          | The one place that talks to the API                                                                                                             |
 
 Pages load when someone opens them. Colours, shadows and corner sizes are CSS variables in `index.css`.
 
@@ -30,7 +30,7 @@ Pages load when someone opens them. Colours, shadows and corner sizes are CSS va
 ## A request from start to end
 
 1. A page calls a hook such as `useGetTicketQuery`.
-2. `services/base-query.ts` adds the access token.
+2. `services/base-query.ts` adds the access token. Its work is in `authorized-query.ts`, which the portal uses with the session of the customer.
 3. If the API answers `UNAUTHENTICATED`, the token has expired. The app gets a new one with the refresh cookie and sends the request once more. Requests that fail together share one refresh, and only one tab refreshes at a time.
 4. If the refresh is refused, the session is over and the login page says so. After login the person returns to the page they were on. If only the connection failed, they stay logged in.
 
@@ -80,7 +80,9 @@ Below `LiveProvider`, `useLive()` gives the connection and its state, and `usePo
 1. Add the API calls to `features/<subject>/<subject>-api.ts` with `baseApi.injectEndpoints`. Say which tags a query provides and which a change invalidates.
 2. Write the page in the same folder. Use `Page`, and give it a loading, an empty and an error state.
 3. Add the route in `app/routes.tsx` with `lazy`. For a settings page, add it to `features/workspace/settings-pages.ts` with the permission it needs.
-4. Test what a person sees, with `openApp()` and `signIn()` from `client/tests/support.tsx`.
+4. Test what a person sees, with `openApp()` and `signIn()` from `client/tests/support.tsx`. For the portal use `signInCustomer()` from `portal-support.tsx`.
+
+A page of the portal goes into `app/portal-routes.ts`. Use `usePortal().to()` for its links, and never import `baseApi` there, because that is the session of the staff.
 
 ## Tests
 
@@ -91,7 +93,6 @@ The browser tests also check the main pages with axe. That finds many accessibil
 
 ## Known limitations
 
-- Saved by the API but without a screen yet, because nothing uses them before Phase 8: the portal switch, and categories hidden from the portal.
 - Agents do not see who the admins are, so an agent can give a ticket to members of its team only.
 - Deadlines are counted with the clock of the person's device, and checked by the server. A device with a wrong clock shows a wrong "in 12 min".
 - The keyboard shortcuts cannot be turned off yet.

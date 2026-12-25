@@ -11,6 +11,9 @@ const valid = {
   JWT_PORTAL_SECRET: 'another-secret-of-at-least-32-characters',
   SMTP_HOST: 'smtp.example.com',
   MAIL_FROM: 'no-reply@deskora.test',
+  CLOUDINARY_CLOUD_NAME: 'deskora',
+  CLOUDINARY_API_KEY: '123456',
+  CLOUDINARY_API_SECRET: 'cloudinary-secret',
 };
 
 describe('parseEnv', () => {
@@ -60,6 +63,19 @@ describe('parseEnv', () => {
     expect(parseEnv(valid).RUN_WORKER_IN_API).toBe(true);
     expect(parseEnv({ ...valid, RUN_WORKER_IN_API: 'false' }).RUN_WORKER_IN_API).toBe(false);
     expect(() => parseEnv({ ...valid, RUN_WORKER_IN_API: 'no' })).toThrow(/RUN_WORKER_IN_API/);
+  });
+
+  it('needs all of Cloudinary in production, and all or nothing elsewhere', () => {
+    const none = {
+      ...valid,
+      CLOUDINARY_CLOUD_NAME: undefined,
+      CLOUDINARY_API_KEY: undefined,
+      CLOUDINARY_API_SECRET: undefined,
+    };
+    expect(() => parseEnv(none)).toThrow(/CLOUDINARY_CLOUD_NAME[\s\S]*CLOUDINARY_API_SECRET/);
+    expect(() => parseEnv({ ...none, NODE_ENV: 'development' })).not.toThrow();
+    const some = { ...none, NODE_ENV: 'development', CLOUDINARY_API_KEY: '123456' };
+    expect(() => parseEnv(some)).toThrow(/CLOUDINARY_API_SECRET/);
   });
 
   it('needs the SMTP user and password together', () => {

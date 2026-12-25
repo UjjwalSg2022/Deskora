@@ -328,14 +328,20 @@ export function createRealtime(dependencies: RealtimeDependencies): Realtime {
         portal.to(rooms.customer(organizationId, reader.id)).emit('ticket.read', { ticketId });
       }
     }),
-    listen('notification.created', ({ organizationId, membershipId, notification }) =>
-      staff
-        .to(rooms.member(organizationId, membershipId))
-        .emit('notification.created', notification),
-    ),
-    listen('notifications.read', ({ organizationId, membershipId }) =>
-      staff.to(rooms.member(organizationId, membershipId)).emit('notifications.read'),
-    ),
+    listen('notification.created', (event) => {
+      const { organizationId, recipient } = event;
+      if (isForStaff(event)) {
+        const room = rooms.member(organizationId, recipient.id);
+        staff.to(room).emit('notification.created', event.notification);
+      } else {
+        const room = rooms.customer(organizationId, recipient.id);
+        portal.to(room).emit('notification.created', event.notification);
+      }
+    }),
+    listen('notifications.read', ({ organizationId, recipient: { kind, id } }) => {
+      if (kind === 'staff') staff.to(rooms.member(organizationId, id)).emit('notifications.read');
+      else portal.to(rooms.customer(organizationId, id)).emit('notifications.read');
+    }),
     // Closed connections open again by themselves, with the rights that the person has now.
     listen('members.access_changed', ({ organizationId, membershipIds }) => {
       // One by one: an empty list of rooms would mean everybody.
@@ -351,11 +357,16 @@ export function createRealtime(dependencies: RealtimeDependencies): Realtime {
     }),
     listen('sessions.ended', (ended) => {
       if ('sessionId' in ended) {
+        // The ID does not say whose session it was, and only one of these has anybody in it.
         staff.in(rooms.session(ended.sessionId)).disconnectSockets();
+        portal.in(rooms.session(ended.sessionId)).disconnectSockets();
         return;
       }
-      const all = staff.in(rooms.user(ended.userId));
-      const { exceptSessionId } = ended;
+      const { principal, exceptSessionId } = ended;
+      const all =
+        principal.principalType === 'user'
+          ? staff.in(rooms.user(principal.principalId))
+          : portal.in(rooms.customer(principal.organizationId, principal.principalId));
       (exceptSessionId ? all.except(rooms.session(exceptSessionId)) : all).disconnectSockets();
     }),
   ];
@@ -370,6 +381,12 @@ export function createRealtime(dependencies: RealtimeDependencies): Realtime {
     },
   };
 }
+
+type NotificationCreated = DomainEvents['notification.created'];
+const isForStaff = (
+  event: NotificationCreated,
+): event is Extract<NotificationCreated, { recipient: { kind: 'staff' } }> =>
+  event.recipient.kind === 'staff';
 
 /** Remembers who is typing, so that leaving a ticket or closing the tab also stops it. */
 function trackTyping<I, Target extends { ticketId: string }>(

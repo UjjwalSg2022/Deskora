@@ -51,13 +51,21 @@ export async function searchPage(
   return { customers: found, total };
 }
 
-export const create = (tenant: TenantScope, input: CreateCustomerInput) =>
-  customers(tenant).create({ ...input, source: 'staff' }) as Promise<CustomerDocument>;
+export const create = (
+  tenant: TenantScope,
+  input: CreateCustomerInput,
+  source: 'staff' | 'portal' = 'staff',
+) => customers(tenant).create({ ...input, source }) as Promise<CustomerDocument>;
 
 export function update(
   tenant: TenantScope,
   id: string,
-  changes: { name?: string; phone?: string | null; company?: string | null },
+  changes: {
+    name?: string;
+    phone?: string | null;
+    company?: string | null;
+    emailNotifications?: boolean;
+  },
 ) {
   const entries = Object.entries(changes);
   const set = Object.fromEntries(entries.filter(([, value]) => value !== null));
@@ -88,6 +96,39 @@ export const anonymise = (tenant: TenantScope, id: string) =>
         email: `deleted-${id}@deskora.invalid`,
         status: 'anonymised',
       },
-      $unset: { phone: 1, company: 1 },
+      $unset: { phone: 1, company: 1, passwordHash: 1, emailVerifiedAt: 1, lastSeenAt: 1 },
     },
+  );
+
+// --- The portal account. Only these read or write the password. ---
+
+const byEmail = (email: string) => ({ email, ...present() });
+const byId = (id: string) => ({ _id: toId(id), ...present() });
+
+export const findWithPassword = (tenant: TenantScope, by: { email: string } | { id: string }) =>
+  customers(tenant)
+    .findOne('email' in by ? byEmail(by.email) : byId(by.id))
+    .select('+passwordHash')
+    .exec() as Promise<CustomerDocument | null>;
+
+/** The link to do this went to the customer's inbox, so it also proves the email. */
+export const setPassword = (tenant: TenantScope, id: string, passwordHash: string) =>
+  customers(tenant).updateOne(
+    { _id: toId(id), status: 'active' },
+    { $set: { passwordHash, emailVerifiedAt: new Date() } },
+  ) as Promise<CustomerDocument | null>;
+
+/** Someone can mistype their name at the first try. After activation only they can change it. */
+export const renameUnconfirmed = (tenant: TenantScope, id: string, name: string) =>
+  customers(tenant).updateOne(
+    { _id: toId(id), source: 'portal', emailVerifiedAt: null },
+    { $set: { name } },
+  );
+
+/** Not a change by a person, so the time of the last change stays. */
+export const noteVisit = (tenant: TenantScope, id: string) =>
+  customers(tenant).updateMany(
+    { _id: toId(id) },
+    { $set: { lastSeenAt: new Date() } },
+    { timestamps: false },
   );

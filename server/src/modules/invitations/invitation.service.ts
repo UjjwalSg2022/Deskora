@@ -19,6 +19,7 @@ import { hashPassword, refuseCommonPassword } from '../../utils/password';
 import { createSecret, sha256 } from '../../utils/secrets';
 import * as audit from '../audit-logs/audit-log.service';
 import * as authTokens from '../auth/auth-token.service';
+import { userPrincipal } from '../auth/principal';
 import * as memberships from '../memberships/membership.service';
 import * as organizations from '../organizations/organization.service';
 import * as teams from '../teams/team-records.service';
@@ -223,7 +224,7 @@ export function createInvitationService(dependencies: InvitationServiceDependenc
           if (!joining) throw loginRequired();
           const userId = joining.id;
           // Links from an earlier sign-up with this email must not work any more.
-          if (!signedInUserId) await authTokens.cancelAll(userId);
+          if (!signedInUserId) await authTokens.cancelAll(userPrincipal(userId));
 
           const usable = await teams.keepUsable(tenant, invitation.teamIds.map(String));
           const teamIds = usable.length > 0 ? usable : [organization.defaultTeamId.toString()];

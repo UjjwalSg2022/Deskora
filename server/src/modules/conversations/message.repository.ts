@@ -15,11 +15,13 @@ const reads = (tenant: TenantScope) => scoped(TicketReadModel, tenant);
 const visibleTo = ({ kind }: Actor) => (kind === 'staff' ? {} : { type: 'public' as const });
 
 export interface NewMessage {
+  _id: Types.ObjectId;
   ticketId: Types.ObjectId;
   type: MessageType;
   author: Actor;
   body: string;
   clientMessageId: string;
+  attachmentIds: Types.ObjectId[];
   createdAt: Date;
 }
 

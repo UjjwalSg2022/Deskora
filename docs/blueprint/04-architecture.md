@@ -191,6 +191,7 @@ A few system tasks must look across tenants. Each one has a named scope, and the
 | `invitation-token` | Invitation preview and accept | One invitation by token hash |
 | `sla-sweeper` | SLA job | Ticket and organization IDs that are due |
 | `ticket-autoclose` | Auto-close job | Ticket and organization IDs that are due |
+| `file-cleanup` | File cleanup job | Files that were never sent and are too old |
 | `retention-purge` | Cleanup job | Expired records and organizations past the grace period |
 
 **Workspace switching.** `POST /auth/switch-workspace` checks the membership and returns a new access token. Each tab keeps its own token and names its workspace when it refreshes. The server treats that name as a request and verifies the membership again.
@@ -257,7 +258,8 @@ Typing in the note composer is shown to staff only. Presence uses Redis keys tha
 | `email` | Send one email | Notification or account action | An email of a notification is marked as sent; the job ID is the notification ID |
 | `sla` | Sweep due tickets, then evaluate each | Every minute | Update matches only if not yet warned or breached |
 | `maintenance` | Auto-close resolved tickets | Every 15 minutes | Update matches only Resolved tickets |
-| `maintenance` | Purge expired data; delete orphan files from Phase 8 | Daily | Deleting twice has no effect |
+| `maintenance` | Delete files that were never sent | Every hour | Deleting twice has no effect |
+| `maintenance` | Purge expired data | Daily | Deleting twice has no effect |
 
 - **SLA uses a sweeper, not one timer per ticket.** Due times are stored on the ticket, and a job checks an indexed field every minute. If Redis is wiped, the next sweep catches up. Precision is about one minute, which suits targets measured in minutes and hours.
 - Jobs carry IDs, never message text or tokens. Email links are the exception: the raw one-time token is passed to the email job, which is removed at once on success or final failure.
@@ -291,7 +293,7 @@ warnAt = addBusinessMinutes(runningSince, targetMinutes * 0.8 - consumedMinutes)
 
 1. The browser sends the file to the API with its Bearer token.
 2. The API checks size, count, allowed type, and the real type from the file’s first bytes.
-3. It uploads to Cloudinary with delivery type `authenticated`, under `deskora/{env}/{organizationId}/{attachmentId}`.
+3. It uploads to Cloudinary with delivery type `authenticated`, under `deskora/{env}/{organizationId}/{attachmentId}/{file name}`. Without Cloudinary, which only development and tests may do, it saves the file in a local folder.
 4. The message request then links the attachment ID. The file takes on the message’s visibility.
 5. To download, the API checks access to the ticket and returns a signed link that expires after 5 minutes.
 

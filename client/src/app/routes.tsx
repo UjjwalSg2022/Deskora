@@ -7,14 +7,16 @@ import { GuestOnly } from '../features/auth/GuestOnly';
 import { RequireSignIn } from '../features/auth/RequireSignIn';
 import { SessionGate } from '../features/auth/SessionGate';
 import { LandingPage } from '../features/landing/LandingPage';
+import { portalRoutes } from './portal-routes';
 
 const page = (Component: ComponentType) => ({ Component });
 
 /**
- * Pages are loaded when someone opens them. So a customer who comes to the portal in
- * Phase 8 will not download the staff app, and the login page stays small.
+ * Pages are loaded when someone opens them. So a customer who comes to the portal does not
+ * download the staff app, and the login page stays small.
  */
 export const routes: RouteObject[] = [
+  portalRoutes,
   {
     Component: SessionGate,
     ErrorBoundary: ErrorPage,
@@ -102,6 +104,26 @@ export const routes: RouteObject[] = [
                 path: 'customers/:customerId',
                 lazy: async () =>
                   page((await import('../features/customers/CustomerPage')).CustomerPage),
+              },
+              {
+                path: 'articles',
+                lazy: async () =>
+                  page((await import('../features/articles/ArticlesPage')).ArticlesPage),
+              },
+              {
+                path: 'articles/new',
+                lazy: async () =>
+                  page((await import('../features/articles/ArticleEditorPage')).NewArticlePage),
+              },
+              {
+                path: 'articles/:articleId',
+                lazy: async () =>
+                  page((await import('../features/articles/ArticlePage')).ArticlePage),
+              },
+              {
+                path: 'articles/:articleId/edit',
+                lazy: async () =>
+                  page((await import('../features/articles/ArticleEditorPage')).EditArticlePage),
               },
               {
                 path: 'notifications',

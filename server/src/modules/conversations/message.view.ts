@@ -1,10 +1,11 @@
 import type { Message, PortalMessage } from '@deskora/shared';
 import type { TenantScope } from '../../tenancy/tenant-context';
+import * as attachments from '../attachments/attachment-records.service';
 import * as customers from '../customers/customer-records.service';
-import { findStaffNames } from '../tickets/ticket.view';
+import { findStaffNames } from '../tickets/ticket-records.service';
 import type { MessageDocument } from './message.model';
 
-/** Adds the names of the authors, with one query for staff and one for customers. */
+/** Adds the names of the authors and the files, with one query for each kind. */
 export async function toMessages(
   tenant: TenantScope,
   documents: MessageDocument[],
@@ -16,9 +17,13 @@ export async function toMessages(
       ),
     ),
   ];
-  const [staff, customerList] = await Promise.all([
+  const [staff, customerList, files] = await Promise.all([
     findStaffNames(tenant, idsOf('staff')),
     customers.findByIds(tenant, idsOf('customer')),
+    attachments.findByIds(
+      tenant,
+      documents.flatMap(({ attachmentIds }) => attachmentIds.map(String)),
+    ),
   ]);
   const customerNames = new Map(customerList.map(({ id, name }) => [id, name]));
 
@@ -33,6 +38,7 @@ export async function toMessages(
       type,
       author: { kind: isCustomer ? 'customer' : 'staff', id, name: name ?? 'Unknown' },
       body,
+      attachments: document.attachmentIds.flatMap((fileId) => files.get(fileId.toString()) ?? []),
       clientMessageId,
       createdAt: createdAt.toISOString(),
     };
@@ -46,11 +52,18 @@ export async function toMessages(
 export function toPortalMessage(message: Message): PortalMessage {
   if (message.type !== 'public') throw new Error('A note must never be sent to a customer');
   const { id, ticketId, author, body, clientMessageId, createdAt } = message;
+  const files = message.attachments.map(({ id: fileId, fileName, mimeType, sizeBytes }) => ({
+    id: fileId,
+    fileName,
+    mimeType,
+    sizeBytes,
+  }));
   return {
     id,
     ticketId,
     author: { kind: author.kind, name: author.name },
     body,
+    attachments: files,
     clientMessageId,
     createdAt,
   };

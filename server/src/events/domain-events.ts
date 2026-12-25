@@ -1,12 +1,15 @@
 import type {
+  CustomerNotificationType,
   Message,
   Notification,
   NotificationType,
+  PortalNotification,
   SlaTarget,
   TicketStatus,
 } from '@deskora/shared';
 import { EventEmitter } from 'node:events';
 import { afterCommit } from '../config/database';
+import type { Principal } from '../modules/auth/principal';
 
 /** What decides who may see a ticket, and what its customer may know about it. */
 export interface TicketState {
@@ -14,6 +17,12 @@ export interface TicketState {
   agentId: string | null;
   status: TicketStatus;
   deleted: boolean;
+}
+
+/** A membership or a customer. */
+export interface Recipient {
+  kind: 'staff' | 'customer';
+  id: string;
 }
 
 interface InOrganization {
@@ -31,7 +40,7 @@ export interface TicketChanged extends InOrganization {
 }
 
 export interface WantedNotification extends InOrganization {
-  type: NotificationType;
+  type: NotificationType | CustomerNotificationType;
   ticketId: string;
   /** The same for the same event, so nobody hears about it twice. */
   key: string;
@@ -41,6 +50,8 @@ export interface WantedNotification extends InOrganization {
   assigneeId?: string;
   /** For the two SLA kinds: which promise. */
   target?: SlaTarget;
+  /** For a change that the customer hears about: the new status. */
+  status?: TicketStatus;
 }
 
 /**
@@ -56,8 +67,12 @@ export interface DomainEvents {
   };
   /** Someone may have to hear about this. Who, is decided later in a job. */
   'notification.wanted': WantedNotification;
-  'notification.created': InOrganization & { membershipId: string; notification: Notification };
-  'notifications.read': InOrganization & { membershipId: string };
+  'notification.created': InOrganization &
+    (
+      | { recipient: Recipient & { kind: 'staff' }; notification: Notification }
+      | { recipient: Recipient & { kind: 'customer' }; notification: PortalNotification }
+    );
+  'notifications.read': InOrganization & { recipient: Recipient };
   /** The role, the teams or the status of these members changed. */
   'members.access_changed': InOrganization & { membershipIds: string[] };
   /** The customer was blocked or erased. */
@@ -65,7 +80,7 @@ export interface DomainEvents {
   /** The workspace or its portal was closed. */
   'workspace.access_changed': InOrganization;
   /** One session, or all sessions of a person except the one they are using. */
-  'sessions.ended': { sessionId: string } | { userId: string; exceptSessionId?: string };
+  'sessions.ended': { sessionId: string } | { principal: Principal; exceptSessionId?: string };
 }
 
 type EventName = keyof DomainEvents;

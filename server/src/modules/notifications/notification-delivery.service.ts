@@ -1,5 +1,9 @@
 /** Decides who hears about an event, and how. Runs in a job, after the change is saved. */
-import type { NotificationType, SlaTarget } from '@deskora/shared';
+import {
+  CUSTOMER_NOTIFICATION_TYPES,
+  type NotificationType,
+  type SlaTarget,
+} from '@deskora/shared';
 import type { EmailMessage } from '../../config/mailer';
 import { publish, type WantedNotification } from '../../events/domain-events';
 import type { TenantScope } from '../../tenancy/tenant-context';
@@ -10,11 +14,14 @@ import * as teams from '../teams/team-records.service';
 import { canSee } from '../tickets/ticket-access';
 import * as tickets from '../tickets/ticket-records.service';
 import * as users from '../users/user.service';
+import { customerEmail, deliverToCustomer, type CustomerEvent } from './customer-delivery.service';
+import type { NotificationDocument } from './notification.model';
 import * as repository from './notification.repository';
 import { preferencesOf } from './notification.service';
 import { toNotification } from './notification.view';
 
 type Member = memberships.MembershipDocument;
+type StaffEvent = WantedNotification & { type: NotificationType };
 type Ticket = Awaited<ReturnType<typeof tickets.findOne>> & object;
 
 interface Audience {
@@ -50,7 +57,7 @@ async function peopleOf(tenant: TenantScope, ticket: Ticket) {
 
 async function audienceOf(
   tenant: TenantScope,
-  { type, assigneeId }: Pick<WantedNotification, 'type' | 'assigneeId'>,
+  { type, assigneeId }: StaffEvent,
   ticket: Ticket,
 ): Promise<Audience> {
   const { assignee, lead, team, admins } = await peopleOf(tenant, ticket);
@@ -101,29 +108,49 @@ export async function deliver(
   event: WantedNotification,
   requestEmail: (request: EmailRequest) => Promise<void>,
 ): Promise<void> {
-  const { organizationId, type, ticketId, key, actorId, target } = event;
+  const { organizationId, ticketId } = event;
   const tenant = { organizationId };
   const ticket = await tickets.findOne(tenant, ticketId);
   if (!ticket || ticket.deletedAt || !(await findOpenWorkspace(tenant))) return;
 
+  if (isForCustomer(event)) return deliverToCustomer(event, ticket, requestEmail);
+  await deliverToStaff({ ...event, type: event.type as NotificationType }, ticket, requestEmail);
+}
+
+const isForCustomer = (event: WantedNotification): event is CustomerEvent =>
+  (CUSTOMER_NOTIFICATION_TYPES as readonly string[]).includes(event.type);
+
+async function deliverToStaff(
+  event: StaffEvent,
+  ticket: Ticket,
+  requestEmail: (request: EmailRequest) => Promise<void>,
+): Promise<void> {
+  const { organizationId, type, key, actorId, target } = event;
+  const tenant = { organizationId };
   const { members, inAppOnly = false } = await audienceOf(tenant, event, ticket);
   for (const member of members) {
     const membershipId = member.id;
+    const recipient = { kind: 'staff' as const, id: membershipId };
     const wants = preferencesOf(member)[type];
     const email = wants.email && !inAppOnly;
     if (membershipId === actorId || (!wants.inApp && !email)) continue;
     const { notification, created } = await repository.createOnce(tenant, {
-      membershipId,
+      recipient,
       type,
       ticketId: ticket._id,
-      data: { number: ticket.number, subject: ticket.subject, target: target ?? null },
+      data: {
+        number: ticket.number,
+        subject: ticket.subject,
+        target: target ?? null,
+        status: null,
+      },
       eventKey: key,
       inApp: wants.inApp,
     });
     if (created && wants.inApp) {
       publish('notification.created', {
         organizationId,
-        membershipId,
+        recipient,
         notification: toNotification(notification),
       });
     }
@@ -173,30 +200,40 @@ export async function sendEmail(
   const tenant = { organizationId };
   const notification = await repository.findById(tenant, notificationId);
   if (!notification || notification.readAt || notification.emailedAt) return;
-  const recipientId = notification.recipient.id?.toString() ?? '';
-  const [workspace, ticket, member] = await Promise.all([
-    findOpenWorkspace(tenant),
-    tickets.findOne(tenant, notification.ticketId.toString()),
-    memberships.findMember(tenant, recipientId),
-  ]);
-  if (!workspace || !ticket || !member || !mayReceive(member, ticket)) return;
-  const user = await users.findById(member.userId.toString());
-  if (!user) return;
+  const ticket = await tickets.findOne(tenant, notification.ticketId.toString());
+  if (!ticket || ticket.deletedAt) return;
+  const makeEmail = notification.recipient.kind === 'customer' ? customerEmail : staffEmail;
+  const email = await makeEmail(tenant, notification, ticket, appUrl);
+  if (!email) return;
+  await send(email);
+  await repository.markEmailed(tenant, notificationId);
+}
 
-  const { title, text } = TEXTS[notification.type](
+async function staffEmail(
+  tenant: TenantScope,
+  notification: NotificationDocument,
+  ticket: Ticket,
+  appUrl: string,
+): Promise<EmailMessage | null> {
+  const [workspace, member] = await Promise.all([
+    findOpenWorkspace(tenant),
+    memberships.findMember(tenant, notification.recipient.id?.toString() ?? ''),
+  ]);
+  if (!workspace || !member || !mayReceive(member, ticket)) return null;
+  const user = await users.findById(member.userId.toString());
+  if (!user) return null;
+
+  const { title, text } = TEXTS[notification.type as NotificationType](
     PROMISES[notification.data?.target ?? 'resolution'],
   );
-  await send(
-    renderEmail(user.email, {
-      subject: `[#${ticket.number}] ${title}`,
-      // The subject of the ticket, but never a message: an email can be read by others.
-      before: `${text} Ticket #${ticket.number}: ${ticket.subject}`,
-      link: {
-        label: 'Open the ticket',
-        url: `${appUrl}/app/${workspace.slug}/tickets/${ticket.number}`,
-      },
-      after: `You get this email as a member of ${workspace.name}. You can choose your emails under Notifications in Deskora.`,
-    }),
-  );
-  await repository.markEmailed(tenant, notificationId);
+  return renderEmail(user.email, {
+    subject: `[#${ticket.number}] ${title}`,
+    // The subject of the ticket, but never a message: an email can be read by others.
+    before: `${text} Ticket #${ticket.number}: ${ticket.subject}`,
+    link: {
+      label: 'Open the ticket',
+      url: `${appUrl}/app/${workspace.slug}/tickets/${ticket.number}`,
+    },
+    after: `You get this email as a member of ${workspace.name}. You can choose your emails under Notifications in Deskora.`,
+  });
 }

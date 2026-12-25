@@ -8,13 +8,19 @@ const NAME = 'deskora_refresh';
 export type RefreshCookie = ReturnType<typeof createRefreshCookie>;
 
 /** `secure` is off only in local development, where there is no HTTPS. */
-export function createRefreshCookie({ secure }: { secure: boolean }) {
+export const createRefreshCookie = ({ secure }: { secure: boolean }) => refreshCookie(secure, '');
+
+/** Each portal has its own, so one browser can be signed in to several. */
+export const createPortalCookie = ({ secure, orgSlug }: { secure: boolean; orgSlug: string }) =>
+  refreshCookie(secure, `/portal/${orgSlug}`);
+
+function refreshCookie(secure: boolean, area: string) {
   const options: CookieOptions = {
     httpOnly: true,
     secure,
     sameSite: 'lax',
-    // The browser sends it to the auth routes and nowhere else.
-    path: `${API_PREFIX}/auth`,
+    // The browser sends it to the auth routes of this area and nowhere else.
+    path: `${API_PREFIX}${area}/auth`,
   };
   return {
     read: (req: Pick<Request, 'get'>) => parseCookie(req.get('Cookie') ?? '')[NAME],

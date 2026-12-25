@@ -20,6 +20,7 @@ import type { Request, RequestHandler, Response } from 'express';
 import { authOf } from '../../middlewares/authenticate';
 import { AppError } from '../../utils/app-error';
 import type { AuthService, SignedIn } from './auth.service';
+import { userPrincipal } from './principal';
 import type { RefreshCookie } from './refresh-cookie';
 import * as sessions from './session.service';
 
@@ -128,7 +129,7 @@ export function createAuthController(dependencies: AuthControllerDependencies) {
 
   const endOtherSessions: RequestHandler = async (req, res) => {
     const { userId, sessionId } = authOf(req);
-    await sessions.endOthers(userId, sessionId, 'revoked_by_user');
+    await sessions.endOthers(userPrincipal(userId), sessionId, 'revoked_by_user');
     res.status(204).end();
   };
 

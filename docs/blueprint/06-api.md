@@ -85,7 +85,6 @@ TicketSummary  id, number, subject, status, priority, category, tags, team, assi
 TicketDetail   TicketSummary + description, customer { id, name, email, company },
                channel, attachments, rating, resolvedAt, closedAt, reopenCount,
                allowedTransitions
-               Phase 8 adds attachments and rating
 SlaClock       targetMinutes, state, warnAt, dueAt, metAt, breachedAt, remainingMinutes
 Notification   id, type, ticket { id, number, subject }, target, readAt, createdAt
 Message        id, ticketId, type, author { kind, id, name }, body, attachments,
@@ -202,7 +201,7 @@ Staff cannot change a customer’s email, because that would hand the account to
 | --- | --- | --- | --- | --- |
 | GET `/tickets` | `tickets.read` | Filters below | 200 TicketSummary list | None |
 | GET `/tickets/counts` | `tickets.read` | None | 200 counts for mine, unassigned and overdue (unresolved only) and each status | None |
-| POST `/tickets` | `tickets.create` | `subject`, `description`, `customerId` or `customer { name, email }`, `categoryId?`, `tagIds?`, `priority?`, `assignedTeamId?`, `assignedAgentId?`; `attachmentIds?` from Phase 8 | 201 TicketDetail | 409 `INVALID_ASSIGNEE`, 409 `CUSTOMER_BLOCKED`, 409 `ATTACHMENT_INVALID` |
+| POST `/tickets` | `tickets.create` | `subject`, `description`, `customerId` or `customer { name, email }`, `categoryId?`, `tagIds?`, `priority?`, `assignedTeamId?`, `assignedAgentId?`, `attachmentIds?` | 201 TicketDetail | 409 `INVALID_ASSIGNEE`, 409 `CUSTOMER_BLOCKED`, 409 `ATTACHMENT_INVALID` |
 | GET `/tickets/:id` | `tickets.read` | None | 200 TicketDetail | None |
 | PATCH `/tickets/:id` | `tickets.update` | `version`, `subject?`, `description?`, `categoryId?`, `tagIds?`, `priority?` | 200 TicketDetail | 409 `VERSION_CONFLICT`, 409 `TICKET_CLOSED` |
 | PATCH `/tickets/:id/assign` | `tickets.assign` | `version`, `assignedTeamId?`, `assignedAgentId?` (null unassigns) | 200 TicketDetail | 409 `VERSION_CONFLICT`, 409 `INVALID_ASSIGNEE`, 409 `TICKET_CLOSED` |
@@ -302,7 +301,7 @@ Every path starts with `/portal/:orgSlug`. An unknown slug or a disabled portal 
 
 | Endpoint | Access | Request | Success | Extra errors |
 | --- | --- | --- | --- | --- |
-| GET `/` | Portal public | None | 200 workspace name and settings for display | None |
+| GET `/` | Portal public | None | 200 `name`, `slug` | None |
 | POST `/auth/register` | Portal public | `name`, `email` | 202, same answer if the email exists | None |
 | POST `/auth/activate` | Portal public | `token`, `password` | 200, signed in | 400 `TOKEN_INVALID` |
 | POST `/auth/login` | Portal public | `email`, `password` | 200 `accessToken`, `customer` | 401 `INVALID_CREDENTIALS`, 403 `ACCOUNT_BLOCKED` |
@@ -323,7 +322,9 @@ Every path starts with `/portal/:orgSlug`. An unknown slug or a disabled portal 
 | POST `/tickets/:id/rating` | Customer | `score`, `comment?` | 201 rating | 409 `NOT_RESOLVED`, 409 `ALREADY_RATED` |
 | POST `/attachments` | Customer | Multipart `file` | 201 Attachment | 413 `FILE_TOO_LARGE`, 415 `FILE_TYPE_NOT_ALLOWED` |
 | GET `/attachments/:id/download` | Customer | None | 200 `url`, `expiresAt` | None |
+| DELETE `/attachments/:id` | Customer | None | 204; only own files not yet linked | 409 `ATTACHMENT_IN_USE` |
 | GET `/notifications` | Customer | `unread?`, `cursor?`, `limit?` | 200 list | None |
+| GET `/notifications/unread-count` | Customer | None | 200 `count` | None |
 | PATCH `/notifications/:id/read` | Customer | None | 200 notification | None |
 | POST `/notifications/read-all` | Customer | None | 204 | None |
 | GET `/article-categories` | Portal public | None | 200 categories with public articles | None |
@@ -355,6 +356,7 @@ Counters live in Redis. If Redis is down, normal routes continue, and login and 
 | Everything except health checks | 1,000 per minute per IP, because an office can share one address |
 | Posting messages | 30 per minute per person |
 | Uploads | 20 per 10 minutes per person |
+| New tickets of a customer | 20 per hour |
 | Public articles | 120 per minute per IP |
 | Invitations and resends | 50 per workspace per day; 5 per invited person in one workspace per day |
 | Opening or accepting an invitation | 20 failures per IP in 15 minutes |

@@ -2,7 +2,6 @@ import type {
   ApiCursorPage,
   ListMessagesQuery,
   Message,
-  MessageType,
   PortalMessage,
   PostMessageInput,
   PostPortalMessageInput,
@@ -11,11 +10,14 @@ import { runInTransaction } from '../../config/database';
 import { publish } from '../../events/domain-events';
 import type { CustomerContext } from '../../tenancy/customer-context';
 import { customerActor, staffActor, type Actor } from '../../tenancy/history-fields';
+import { toId } from '../../tenancy/scoped';
 import { requirePermission, type TenantContext } from '../../tenancy/tenant-context';
 import { decodeCursor, toCursorPage } from '../../utils/cursor';
 import { isDuplicateKey } from '../../utils/mongo-errors';
+import * as attachments from '../attachments/attachment-records.service';
 import * as notifications from '../notifications/notification.service';
 import * as tickets from '../tickets/ticket.service';
+import { Types } from 'mongoose';
 import * as repository from './message.repository';
 import { toMessages, toPortalMessage } from './message.view';
 
@@ -48,7 +50,7 @@ export interface Posted<T> {
 async function post(
   { scope, actor, loadTicket }: Participant,
   ticketId: string,
-  { type, body, clientMessageId }: { type: MessageType; body: string; clientMessageId: string },
+  { type, body, clientMessageId, attachmentIds = [] }: PostMessageInput,
 ): Promise<Posted<Message>> {
   const alreadySent = async (): Promise<Posted<Message> | null> => {
     const sent = await repository.findSent(scope, { ticketId, author: actor, clientMessageId });
@@ -65,12 +67,20 @@ async function post(
       if (earlier) return earlier;
 
       const createdAt = await tickets.receiveMessage(scope, ticket, { type, actor });
+      const _id = new Types.ObjectId();
+      await attachments.linkFiles(scope, actor, attachmentIds, {
+        ticketId: ticket._id,
+        messageId: _id,
+        visibility: type === 'public' ? 'public' : 'internal',
+      });
       const saved = await repository.create(scope, {
+        _id,
         ticketId: ticket._id,
         type,
         author: actor,
         body,
         clientMessageId,
+        attachmentIds: attachmentIds.map(toId),
         createdAt,
       });
       const [message] = await toMessages(scope, [saved]);
@@ -79,10 +89,10 @@ async function post(
         customerId: ticket.customerId.toString(),
         message: message!,
       });
-      if (actor.kind === 'customer') {
+      if (type === 'public') {
         publish('notification.wanted', {
           organizationId: scope.organizationId,
-          type: 'customer_replied',
+          type: actor.kind === 'customer' ? 'customer_replied' : 'agent_replied',
           ticketId,
           key: `message:${saved.id}`,
         });
@@ -120,14 +130,18 @@ async function markRead(
   ticketId: string,
 ): Promise<void> {
   await loadTicket(ticketId);
-  if (actor.kind === 'staff') await notifications.markTicketRead(scope, String(actor.id), ticketId);
+  const reader = {
+    kind: actor.kind === 'customer' ? ('customer' as const) : ('staff' as const),
+    id: String(actor.id),
+  };
+  await notifications.markTicketRead(scope, reader, ticketId);
   const [newest] = await repository.list(scope, actor, ticketId, { limit: 1 });
   if (!newest) return;
   await repository.markRead(scope, actor, ticketId, newest.createdAt);
   publish('ticket.read', {
     organizationId: scope.organizationId,
     ticketId,
-    reader: { kind: actor.kind === 'customer' ? 'customer' : 'staff', id: String(actor.id) },
+    reader,
   });
 }
 

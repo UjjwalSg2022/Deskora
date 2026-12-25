@@ -57,5 +57,4 @@ Two queries must work without knowing the organization first: listing your own m
 
 ## Known limitations
 
-- `portalEnabled` is saved, but nothing acts on it before Phase 8.
 - Only the operator can suspend a workspace, directly in the database.

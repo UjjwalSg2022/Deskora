@@ -1,5 +1,6 @@
 import {
   Bell,
+  BookOpen,
   ChevronsUpDown,
   CircleUser,
   Contact,
@@ -208,6 +209,9 @@ function Navigation({ onNavigate, onHelp }: NavigationProps) {
         onNavigate={onNavigate}
       />
       <NavItem to={to('customers')} icon={Contact} label="Customers" onNavigate={onNavigate} />
+      {can('articles.read') && (
+        <NavItem to={to('articles')} icon={BookOpen} label="Articles" onNavigate={onNavigate} />
+      )}
       {firstSettingsPage && (
         <NavItem to={to('settings')} icon={Settings} label="Settings" onNavigate={onNavigate} />
       )}

@@ -109,3 +109,35 @@ export async function createTicket(page: Page, app: string, ticket: NewTicket): 
   await page.getByRole('button', { name: 'Create ticket' }).click();
   await expect(page.getByRole('heading', { name: ticket.subject })).toBeVisible();
 }
+
+/** Someone else, with a browser of their own. */
+export async function newVisitor(
+  page: Page,
+  viewport = { width: 1280, height: 720 },
+): Promise<Page> {
+  const browser = page.context().browser()!;
+  return (await browser.newContext({ viewport })).newPage();
+}
+
+/** The address of the customer portal of a workspace. */
+export const portalOf = (app: string) => app.replace('/app/', '/portal/');
+
+/** Signs up a customer, who then has their empty list of requests open. */
+export async function signUpCustomer(
+  page: Page,
+  portal: string,
+  name: string,
+): Promise<{ email: string }> {
+  const email = `${unique(name.split(' ')[0]!.toLowerCase())}@example.com`;
+  await page.goto(`${portal}/register`);
+  await page.getByLabel('Your name').fill(name);
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
+
+  await page.goto(await linkFromEmail(email, ''));
+  await page.getByLabel('New password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Save and continue' }).click();
+  await expect(page.getByRole('heading', { name: 'My requests' })).toBeVisible();
+  return { email };
+}

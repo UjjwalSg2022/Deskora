@@ -149,7 +149,7 @@ describe('erasing a deleted workspace', () => {
     const before = await otherData();
     await requestDeletion();
     await later(30 * DAY - MINUTE);
-    expect(await purgeWorkspaces(logger())).toBe(0);
+    expect(await purgeWorkspaces(logger(), t.dependencies().storage)).toBe(0);
     await later(2 * MINUTE);
 
     const closed: string[] = [];
@@ -158,7 +158,7 @@ describe('erasing a deleted workspace', () => {
       ({ organizationId }) => closed.push(organizationId),
       (error) => failures.push(error),
     );
-    expect(await purgeWorkspaces(logger())).toBe(1);
+    expect(await purgeWorkspaces(logger(), t.dependencies().storage)).toBe(1);
     stop();
     expect(closed).toEqual([world.org]);
 
@@ -186,14 +186,14 @@ describe('erasing a deleted workspace', () => {
     const response = await t.as(owner).post(`/workspaces/${world.org}/restore`);
     expect(response.status).toBe(403);
     expect(codeOf(response)).toBe('WORKSPACE_ACCESS_DENIED');
-    expect(await purgeWorkspaces(logger())).toBe(1);
+    expect(await purgeWorkspaces(logger(), t.dependencies().storage)).toBe(1);
   });
 
   it('does not happen to a workspace that was restored', async () => {
     await requestDeletion();
     await t.as(owner).post(`/workspaces/${world.org}/restore`).expect(200);
     await later(31 * DAY);
-    expect(await purgeWorkspaces(logger())).toBe(0);
+    expect(await purgeWorkspaces(logger(), t.dependencies().storage)).toBe(0);
   });
 
   it('records breaches while it waits, but tells nobody', async () => {

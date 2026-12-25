@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { LiveStatus } from './live';
+import type { LiveStatus } from './connection';
 import type { StaffSocket } from './staff-socket';
 
 export interface LiveConnection {

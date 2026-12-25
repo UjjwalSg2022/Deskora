@@ -153,9 +153,14 @@ describe('who hears about it', () => {
     expect(await unreadOf(lead)).toBe(1);
     // It waits a minute, for an agent who is reading the ticket right now.
     expect(emails).toEqual([expect.objectContaining({ delayMs: 60_000 })]);
-    // A reply by staff tells nobody. Customers are told from Phase 8 on.
+    // A reply by staff tells the customer and no colleague. A note tells nobody.
+    emails = [];
     await h.post(agent, id, 'Yes');
-    expect(wanted).toEqual([]);
+    await h.post(agent, id, 'He is upset', 'internal_note');
+    expect(wanted.map(({ type }) => type)).toEqual(['agent_replied']);
+    await runJobs();
+    expect(await unreadOf(agent)).toBe(2);
+    expect(await unreadOf(lead)).toBe(1);
   });
 
   it('an SLA warning: the agent, or else the lead', async () => {

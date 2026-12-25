@@ -2,7 +2,7 @@ import { CUSTOMER_STATUSES } from '@deskora/shared';
 import { model, Schema, type HydratedDocument, type InferSchemaType } from 'mongoose';
 import { tenantField, tenantGuard } from '../../tenancy/tenant-guard';
 
-/** A person who asks one organization for help. Never a staff user. Login comes in Phase 8. */
+/** A person who asks one organization for help. Never a staff user. */
 const customerSchema = new Schema(
   {
     ...tenantField,
@@ -12,6 +12,11 @@ const customerSchema = new Schema(
     company: { type: String, maxlength: 80 },
     status: { type: String, enum: CUSTOMER_STATUSES, required: true, default: 'active' },
     source: { type: String, enum: ['portal', 'staff'], required: true, immutable: true },
+    // Empty until the customer opens the link in their email and chooses one.
+    passwordHash: { type: String, select: false },
+    emailVerifiedAt: { type: Date, default: null },
+    emailNotifications: { type: Boolean, required: true, default: true },
+    lastSeenAt: { type: Date, default: null },
   },
   { timestamps: true },
 );

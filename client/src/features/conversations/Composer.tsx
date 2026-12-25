@@ -1,21 +1,25 @@
 import { MAX_MESSAGE_LENGTH, type MessageType, type TicketDetail } from '@deskora/shared';
 import { Lock, Reply } from 'lucide-react';
-import { useId, useRef } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { useAppDispatch, useAppSelector } from '../../hooks/store';
 import { useShortcuts } from '../../hooks/use-shortcuts';
 import { useToast } from '../../hooks/use-toast';
+import { useDiscardFileMutation, useUploadFileMutation } from '../attachments/attachment-api';
+import { FilePicker } from '../attachments/FilePicker';
+import { useLive } from '../live/live-context';
 import { useWorkspace } from '../workspace/workspace-context';
 import { usePostMessageMutation } from './conversation-api';
 import {
   draftChanged,
+  draftFilesChanged,
   draftSending,
   draftSent,
   draftsOf,
   NO_DRAFT,
   typeChosen,
 } from './draft-slice';
-import { useTyping } from './use-typing';
+import { useTyping, type TypingChannel } from './use-typing';
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent);
 
@@ -59,10 +63,21 @@ function MessageForm({ ticket }: { ticket: TicketDetail }) {
   const [post, { isLoading }] = usePostMessageMutation();
   const { type, texts } = useAppSelector((state) => draftsOf(state.drafts, ticketId));
   const draft = texts[type] ?? NO_DRAFT;
-  const typing = useTyping(ticketId, type === 'internal_note');
+  const [upload] = useUploadFileMutation();
+  const [discard] = useDiscardFileMutation();
+  const [uploading, setUploading] = useState(false);
 
   const kind = KINDS[type];
   const isNote = type === 'internal_note';
+  const { socket } = useLive();
+  const channel = useMemo(
+    (): TypingChannel => ({
+      isOpen: () => socket.connected,
+      send: (event) => socket.emit(event, { ticketId, note: isNote }),
+    }),
+    [socket, ticketId, isNote],
+  );
+  const typing = useTyping(channel);
   const kinds = (Object.keys(KINDS) as MessageType[]).filter((key) => can(KINDS[key].permission));
 
   const choose = (next: MessageType) => {
@@ -70,18 +85,19 @@ function MessageForm({ ticket }: { ticket: TicketDetail }) {
     field.current?.focus();
   };
   useShortcuts({
-    r: kinds.includes('public') ? () => choose('public') : undefined,
-    n: kinds.includes('internal_note') ? () => choose('internal_note') : undefined,
+    r: kinds.includes('public') && !uploading ? () => choose('public') : undefined,
+    n: kinds.includes('internal_note') && !uploading ? () => choose('internal_note') : undefined,
   });
 
   const send = async () => {
     const body = draft.body.trim();
-    if (!body || isLoading) return;
+    if (!body || isLoading || uploading) return;
     typing.stop();
+    const attachmentIds = draft.files.map(({ id }) => id);
     const clientMessageId = draft.clientMessageId ?? crypto.randomUUID();
     dispatch(draftSending({ ticketId, type, clientMessageId }));
     try {
-      await post({ ticketId, input: { type, body, clientMessageId } }).unwrap();
+      await post({ ticketId, input: { type, body, clientMessageId, attachmentIds } }).unwrap();
       dispatch(draftSent({ ticketId, type, clientMessageId }));
       field.current?.focus();
     } catch (error) {
@@ -109,7 +125,7 @@ function MessageForm({ ticket }: { ticket: TicketDetail }) {
               key={key}
               type="button"
               aria-pressed={key === type}
-              disabled={isLoading}
+              disabled={isLoading || uploading}
               onClick={() => choose(key)}
               className="text-ink-muted hover:text-ink aria-pressed:bg-ink rounded-control inline-flex h-7 cursor-pointer items-center gap-1.5 px-2.5 text-[13px] font-medium aria-pressed:text-white"
             >
@@ -142,6 +158,21 @@ function MessageForm({ ticket }: { ticket: TicketDetail }) {
         }}
         className="block w-full resize-y bg-transparent px-3 py-1.5 leading-6 focus-visible:-outline-offset-1"
       />
+      <div className="px-3 py-1.5">
+        <FilePicker
+          // A file that is still on its way belongs to the kind it was chosen for.
+          key={type}
+          files={draft.files}
+          onAdd={(file) => dispatch(draftFilesChanged({ ticketId, type, change: 'add', file }))}
+          onRemove={(file) =>
+            dispatch(draftFilesChanged({ ticketId, type, change: 'remove', file }))
+          }
+          upload={(file) => upload(file).unwrap()}
+          discard={(id) => discard(id).unwrap()}
+          onBusy={setUploading}
+          disabled={isLoading}
+        />
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-2 p-2 pl-3">
         <p
           id={hintId}
@@ -153,7 +184,12 @@ function MessageForm({ ticket }: { ticket: TicketDetail }) {
           <span aria-hidden className="text-ink-muted hidden text-xs sm:inline">
             {isMac ? '⌘' : 'Ctrl'} + Enter
           </span>
-          <Button type="submit" size="sm" busy={isLoading} disabled={!draft.body.trim()}>
+          <Button
+            type="submit"
+            size="sm"
+            busy={isLoading}
+            disabled={!draft.body.trim() || uploading}
+          >
             {kind.send}
           </Button>
         </div>

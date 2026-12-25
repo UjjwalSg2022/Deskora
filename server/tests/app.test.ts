@@ -13,6 +13,7 @@ import { errorHandler } from '../src/middlewares/errors';
 import { createRateLimit } from '../src/middlewares/rate-limit';
 import { requestLogger } from '../src/middlewares/request-logger';
 import type { ReadinessChecks } from '../src/modules/health/health.routes';
+import { createFileStorage } from '../src/storage/file-storage';
 import { createBackground } from '../src/utils/background';
 
 // These tests use the real MongoDB and Redis from docker-compose.yml.
@@ -49,6 +50,7 @@ function buildApp(overrides: ReadinessChecks = {}) {
     redis,
     mailer: { send: () => Promise.resolve() },
     background: createBackground(logger),
+    storage: createFileStorage(env),
     readinessChecks: { mongodb: pingDatabase, redis: () => redis.ping(), ...overrides },
   });
 }

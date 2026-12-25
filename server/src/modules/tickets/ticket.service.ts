@@ -14,6 +14,7 @@ import {
   type TicketActivityType,
   type TicketCounts,
   type TicketDetail,
+  type TicketPriority,
   type TicketStatus,
   type TicketSummary,
   type UpdateTicketInput,
@@ -23,12 +24,17 @@ import { publish } from '../../events/domain-events';
 import { staffActor, type Actor } from '../../tenancy/history-fields';
 import { toId } from '../../tenancy/scoped';
 import type { CustomerContext } from '../../tenancy/customer-context';
-import { requirePermission, type TenantContext } from '../../tenancy/tenant-context';
+import {
+  requirePermission,
+  type TenantContext,
+  type TenantScope,
+} from '../../tenancy/tenant-context';
 import { decodeCursor, toCursorPage } from '../../utils/cursor';
 import { AppError } from '../../utils/app-error';
 import { changesBetween, type Change } from '../../utils/changes';
 import { isDuplicateKey } from '../../utils/mongo-errors';
 import * as audit from '../audit-logs/audit-log.service';
+import * as attachments from '../attachments/attachment-records.service';
 import * as customers from '../customers/customer-records.service';
 import * as memberships from '../memberships/membership.service';
 import * as organizations from '../organizations/organization.service';
@@ -38,7 +44,8 @@ import * as records from './ticket-records.service';
 import type { TicketDocument } from './ticket.model';
 import * as repository from './ticket.repository';
 import * as writer from './ticket-writer';
-import { findStaffNames, toDetail, toSummaries } from './ticket.view';
+import { findStaffNames } from './staff-names';
+import { toDetail, toSummaries } from './ticket.view';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MINUTE_MS = 60_000;
@@ -68,7 +75,7 @@ const addActivity = (
 type Versioned<T> = Omit<T, 'version'> & { version?: number };
 
 /** Reads the ticket inside the transaction and checks that the caller saw this version. */
-async function open(
+async function load(
   tenant: TenantContext,
   id: string,
   version: number | undefined,
@@ -104,11 +111,11 @@ async function requireTeam(tenant: TenantContext, teamId: string): Promise<void>
   }
 }
 
-async function requireCategory(tenant: TenantContext, categoryId: string) {
+export const unknownCategory = () => invalidField('categoryId', 'Choose a category from the list.');
+
+export async function requireCategory(tenant: TenantScope, categoryId: string) {
   const category = await taxonomy.findCategory(tenant, categoryId);
-  if (!category || category.archivedAt) {
-    throw invalidField('categoryId', 'Choose a category from the list.');
-  }
+  if (!category || category.archivedAt) throw unknownCategory();
   return category;
 }
 
@@ -170,6 +177,51 @@ async function resolveCustomer(
   return found;
 }
 
+interface OpenedTicket {
+  number: number;
+  subject: string;
+  description: string;
+  customerId: string;
+  teamId: string;
+  agentId: string | null;
+  category: Awaited<ReturnType<typeof requireCategory>> | null;
+  tagIds: string[];
+  priority: TicketPriority;
+  attachmentIds: string[] | undefined;
+}
+
+/**
+ * Saves a new ticket with everything that starts with it. The caller has checked all fields.
+ * Call it inside a transaction.
+ */
+export async function open(
+  scope: TenantScope,
+  actor: Actor,
+  fields: OpenedTicket,
+): Promise<TicketDocument> {
+  const { number, subject, description, priority, category } = fields;
+  const ticket = await repository.create(scope, {
+    number,
+    subject,
+    description,
+    customerId: toId(fields.customerId),
+    assignedTeamId: toId(fields.teamId),
+    assignedAgentId: fields.agentId ? toId(fields.agentId) : null,
+    categoryId: category?._id ?? null,
+    tagIds: fields.tagIds.map(toId),
+    priority,
+    channel: actor.kind === 'customer' ? 'portal' : 'staff',
+    createdBy: actor,
+    sla: await writer.newSla(scope, priority, category?.slaPolicyId?.toString()),
+  });
+  const files = { ticketId: ticket._id, visibility: 'public' as const };
+  await attachments.linkFiles(scope, actor, fields.attachmentIds, files);
+  await writer.addActivity(scope, actor, ticket, 'created');
+  records.publishChange(scope, null, ticket);
+  wantNotification(scope, actor, ticket, fields.agentId ? 'ticket_assigned' : 'ticket_created');
+  return ticket;
+}
+
 export async function create(
   tenant: TenantContext,
   input: CreateTicketInput,
@@ -187,25 +239,18 @@ export async function create(
         input.assignedTeamId ?? category?.defaultTeamId?.toString() ?? tenant.defaultTeamId;
       if (input.assignedAgentId) await requireAssignee(tenant, input.assignedAgentId, teamId);
 
-      const ticket = await repository.create(tenant, {
+      return open(tenant, staffActor(tenant), {
         number,
         subject,
         description,
-        customerId: customer._id,
-        assignedTeamId: toId(teamId),
-        assignedAgentId: input.assignedAgentId ? toId(input.assignedAgentId) : null,
-        categoryId: category?._id ?? null,
-        tagIds: tagIds.map(toId),
+        customerId: customer.id,
+        teamId,
+        agentId: input.assignedAgentId ?? null,
+        category,
+        tagIds,
         priority,
-        channel: 'staff',
-        createdBy: staffActor(tenant),
-        sla: await writer.newSla(tenant, priority, category?.slaPolicyId?.toString()),
+        attachmentIds: input.attachmentIds,
       });
-      await addActivity(tenant, ticket, 'created');
-      records.publishChange(tenant, null, ticket);
-      const type = input.assignedAgentId ? 'ticket_assigned' : 'ticket_created';
-      wantNotification(tenant, ticket, type);
-      return ticket;
     });
 
   try {
@@ -219,7 +264,8 @@ export async function create(
 
 /** For something this person did. Who else hears about it, is decided in a job. */
 const wantNotification = (
-  { organizationId, membershipId }: TenantContext,
+  { organizationId }: TenantScope,
+  { kind, id: actorId }: Actor,
   { id, version, assignedAgentId }: TicketDocument,
   type: 'ticket_created' | 'ticket_assigned',
 ) =>
@@ -228,7 +274,7 @@ const wantNotification = (
     type,
     ticketId: id,
     key: `${type}:${id}:${version}`,
-    actorId: membershipId,
+    ...(kind === 'staff' && { actorId: String(actorId) }),
     ...(assignedAgentId && { assigneeId: assignedAgentId.toString() }),
   });
 
@@ -240,7 +286,7 @@ async function edit(
   { version, addTagIds, ...input }: EditInput,
 ): Promise<TicketDocument> {
   return runInTransaction(async () => {
-    const ticket = await open(tenant, id, version);
+    const ticket = await load(tenant, id, version);
     refuseClosed(ticket);
     const before = {
       subject: ticket.subject,
@@ -297,7 +343,7 @@ async function assign(
   { version, ...input }: Versioned<AssignTicketInput>,
 ): Promise<TicketDocument> {
   return runInTransaction(async () => {
-    const ticket = await open(tenant, id, version);
+    const ticket = await load(tenant, id, version);
     refuseClosed(ticket);
     const before = {
       assignedTeamId: ticket.assignedTeamId.toString(),
@@ -330,7 +376,7 @@ async function assign(
       ...(released ? [{ field: 'status', from: 'in_progress', to: 'open' }] : []),
     ]);
     if (agentId && agentId !== before.assignedAgentId) {
-      wantNotification(tenant, saved, 'ticket_assigned');
+      wantNotification(tenant, staffActor(tenant), saved, 'ticket_assigned');
     }
     return saved;
   });
@@ -403,7 +449,7 @@ async function changeStatus(
   { version, status }: { version?: number; status: TicketStatus },
 ): Promise<TicketDocument> {
   return runInTransaction(async () => {
-    const ticket = await open(tenant, id, version);
+    const ticket = await load(tenant, id, version);
     if (!canTransition(ticket.status, status)) {
       throw new AppError(
         'INVALID_TRANSITION',
@@ -422,12 +468,13 @@ async function changeStatus(
     await addActivity(tenant, ticket, 'status_changed', [
       { field: 'status', from: ticket.status, to: status },
     ]);
+    writer.tellCustomer(tenant, saved);
     return saved;
   });
 }
 
 export const requireVisible = (tenant: TenantContext, id: string): Promise<TicketDocument> =>
-  open(tenant, id, undefined);
+  load(tenant, id, undefined);
 
 /** The same answer for a ticket of another customer and one that does not exist. */
 export async function requireOwn(customer: CustomerContext, id: string): Promise<TicketDocument> {
@@ -474,7 +521,7 @@ export async function receiveMessage(
 
 async function softDelete(tenant: TenantContext, id: string): Promise<void> {
   await runInTransaction(async () => {
-    const ticket = await open(tenant, id, undefined);
+    const ticket = await load(tenant, id, undefined);
     await writer.save(tenant, ticket, {
       deletedAt: new Date(),
       deletedBy: toId(tenant.membershipId),

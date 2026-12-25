@@ -42,7 +42,11 @@ export type AuditAction =
   | 'customer.unblocked'
   | 'customer.anonymised'
   | 'ticket.deleted'
-  | 'ticket.restored';
+  | 'ticket.restored'
+  | 'article.published'
+  | 'article.unpublished'
+  | 'article.deleted'
+  | 'article_category.deleted';
 
 export interface AuditEvent {
   action: AuditAction;
@@ -56,7 +60,9 @@ export interface AuditEvent {
       | 'tag'
       | 'sla_policy'
       | 'customer'
-      | 'ticket';
+      | 'ticket'
+      | 'article'
+      | 'article_category';
     id: string;
     label: string;
   };

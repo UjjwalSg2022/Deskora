@@ -16,3 +16,6 @@ coverage/
 dist-e2e
 test-results
 playwright-report
+
+# Uploaded files, when there is no Cloudinary
+.files*
