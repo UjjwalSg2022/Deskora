@@ -52,7 +52,6 @@ How staff sign-in works, as built in Phase 2. The endpoints are listed in [bluep
 
 ## Known limitations
 
-- The links in emails lead to pages that arrive in Phase 5. Until then they show "Page not found".
 - If the answer to a refresh is lost on a bad network and the browser retries after 10 seconds, the person has to log in again.
 - Failed logins are limited per account and IP. An attacker with many addresses gets five tries from each.
 - Two-factor authentication is outside the MVP.

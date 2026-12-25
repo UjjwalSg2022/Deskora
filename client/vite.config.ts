@@ -8,11 +8,11 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     // The browser talks to one origin, as it will in production behind Vercel.
-    proxy: { '/api': 'http://127.0.0.1:4000' },
+    proxy: { '/api': process.env.API_PROXY_TARGET ?? 'http://127.0.0.1:4000' },
   },
   test: {
     environment: 'jsdom',
-    include: ['tests/**/*.test.tsx'],
+    include: ['tests/**/*.test.{ts,tsx}'],
     setupFiles: ['tests/setup.ts'],
   },
 });

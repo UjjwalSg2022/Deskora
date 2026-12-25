@@ -44,6 +44,10 @@ See [workspaces.md](workspaces.md). `middlewares/guards.ts` holds the two checks
 
 See [tickets.md](tickets.md).
 
+## Frontend
+
+See [frontend.md](frontend.md).
+
 ## Module boundaries
 
 A module may import another module's service, never its model or repository. ESLint enforces this through `no-restricted-imports`.

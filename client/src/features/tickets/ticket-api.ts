@@ -1,0 +1,131 @@
+import type {
+  ApiCursorPage,
+  ApiPage,
+  ApiSuccess,
+  AssignTicketInput,
+  BulkTicketResult,
+  BulkTicketsInput,
+  ChangeTicketStatusInput,
+  CreateTicketInput,
+  TicketActivity,
+  TicketCounts,
+  TicketDetail,
+  TicketSummary,
+  UpdateTicketInput,
+} from '@deskora/shared';
+import { baseApi, unwrap } from '../../services/base-api';
+
+/** Until live updates arrive in Phase 6, open pages ask for news twice a minute. */
+export const POLLING = { pollingInterval: 30_000, skipPollingIfUnfocused: true };
+
+/** The query parameters of GET /tickets, as text. */
+export type TicketListParams = Record<string, string | number | undefined>;
+/** Which ticket a change is for. The number finds the page, the ID is for the API. */
+interface ForTicket<T> {
+  id: string;
+  number: number;
+  input: T;
+}
+
+const one = (response: ApiSuccess<TicketDetail>) => unwrap(response);
+
+const ticketApi = baseApi.injectEndpoints({
+  endpoints: (build) => {
+    /** The three ways to change one ticket differ only in their path and body. */
+    const change = <Input extends object>(path: string) =>
+      build.mutation<TicketDetail, ForTicket<Input>>({
+        query: ({ id, input }) => ({
+          url: `/tickets/${id}${path}`,
+          method: 'PATCH',
+          body: input,
+        }),
+        transformResponse: one,
+        onQueryStarted: async ({ number }, { dispatch, queryFulfilled }) => {
+          try {
+            // The answer is the new ticket, so the page can show it before it loads again.
+            const { data } = await queryFulfilled;
+            dispatch(ticketApi.util.updateQueryData('getTicket', number, () => data));
+          } catch {
+            // The page that asked shows the error. The tags below load the latest version.
+          }
+        },
+        // Also after a failure: a conflict means that this page is out of date.
+        invalidatesTags: ['Ticket', 'TicketList', 'Activity', 'Customer'],
+      });
+
+    return {
+      listTickets: build.query<ApiPage<TicketSummary>, TicketListParams>({
+        query: (params) => ({ url: '/tickets', params }),
+        providesTags: ['TicketList'],
+      }),
+      getTicketCounts: build.query<TicketCounts, void>({
+        query: () => '/tickets/counts',
+        transformResponse: (response: ApiSuccess<TicketCounts>) => unwrap(response),
+        providesTags: ['TicketList'],
+      }),
+      /** Addresses show the number of a ticket, but the API reads tickets by ID. */
+      getTicket: build.query<TicketDetail, number>({
+        queryFn: async (number, _api, _extra, request) => {
+          const found = await request({ url: '/tickets', params: { q: `#${number}`, limit: 1 } });
+          if (found.error) return { error: found.error };
+          const id = (found.data as ApiPage<TicketSummary>).data[0]?.id;
+          if (!id) {
+            const message = 'This ticket does not exist, or you cannot see it.';
+            return { error: { code: 'NOT_FOUND', message, details: [] } };
+          }
+          const ticket = await request(`/tickets/${id}`);
+          if (ticket.error) return { error: ticket.error };
+          return { data: unwrap(ticket.data as ApiSuccess<TicketDetail>) };
+        },
+        providesTags: ['Ticket'],
+      }),
+      createTicket: build.mutation<TicketDetail, CreateTicketInput>({
+        query: (body) => ({ url: '/tickets', method: 'POST', body }),
+        transformResponse: one,
+        invalidatesTags: ['TicketList', 'Customer'],
+      }),
+      updateTicket: change<UpdateTicketInput>(''),
+      assignTicket: change<AssignTicketInput>('/assign'),
+      changeTicketStatus: change<ChangeTicketStatusInput>('/status'),
+      bulkTickets: build.mutation<BulkTicketResult[], BulkTicketsInput>({
+        query: (body) => ({ url: '/tickets/bulk', method: 'POST', body }),
+        transformResponse: (response: ApiSuccess<BulkTicketResult[]>) => unwrap(response),
+        invalidatesTags: ['Ticket', 'TicketList', 'Activity', 'Customer'],
+      }),
+      deleteTicket: build.mutation<unknown, string>({
+        query: (id) => ({ url: `/tickets/${id}`, method: 'DELETE' }),
+        invalidatesTags: ['TicketList', 'Customer'],
+      }),
+      restoreTicket: build.mutation<TicketDetail, string>({
+        query: (id) => ({ url: `/tickets/${id}/restore`, method: 'POST' }),
+        transformResponse: one,
+        invalidatesTags: ['Ticket', 'TicketList', 'Customer'],
+      }),
+      listActivity: build.infiniteQuery<ApiCursorPage<TicketActivity>, string, string | null>({
+        infiniteQueryOptions: {
+          initialPageParam: null,
+          getNextPageParam: ({ meta }) => meta.nextCursor ?? undefined,
+        },
+        query: ({ queryArg: id, pageParam: cursor }) => ({
+          url: `/tickets/${id}/activity`,
+          params: { limit: 20, cursor: cursor ?? undefined },
+        }),
+        providesTags: ['Activity'],
+      }),
+    };
+  },
+});
+
+export const {
+  useListTicketsQuery,
+  useGetTicketCountsQuery,
+  useGetTicketQuery,
+  useCreateTicketMutation,
+  useUpdateTicketMutation,
+  useAssignTicketMutation,
+  useChangeTicketStatusMutation,
+  useBulkTicketsMutation,
+  useDeleteTicketMutation,
+  useRestoreTicketMutation,
+  useListActivityInfiniteQuery,
+} = ticketApi;

@@ -23,6 +23,7 @@ export async function listOwn(userId: string): Promise<WorkspaceSummary[]> {
       slug: organization.slug,
       status: organization.status,
       role: membership.role,
+      membershipId: membership.id,
     };
   });
 }

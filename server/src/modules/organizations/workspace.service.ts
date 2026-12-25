@@ -27,7 +27,7 @@ const invalidField = (path: string, message: string) =>
   new AppError('VALIDATION_ERROR', 'Some fields need attention.', [{ path, message }]);
 
 function toWorkspace(
-  { role }: Pick<TenantContext, 'role'>,
+  { role, membershipId }: Pick<TenantContext, 'role' | 'membershipId'>,
   organization: OrganizationDocument,
 ): Workspace {
   // toObject() turns Mongoose's own lists and nested documents into plain values.
@@ -38,6 +38,7 @@ function toWorkspace(
     slug: organization.slug,
     status: organization.status,
     role,
+    membershipId,
     timezone: organization.timezone,
     defaultTeamId: organization.defaultTeamId.toString(),
     businessHours,
@@ -103,7 +104,7 @@ export async function create(
       await audit.record(tenant, { action: 'workspace.created', target: targetOf(created) });
       return created;
     });
-    return toWorkspace({ role: 'owner' }, organization);
+    return toWorkspace({ role: 'owner', membershipId: tenant.membershipId }, organization);
   } catch (error) {
     // The unique index decides, because two people can ask for one address together.
     if (isDuplicateKey(error)) throw slugTaken;
@@ -231,6 +232,6 @@ export async function transferOwnership(
       target: targetOf(organization),
       changes: [{ field: 'ownerMembershipId', from: tenant.membershipId, to: membershipId }],
     });
-    return toWorkspace({ role: 'admin' }, organization);
+    return toWorkspace({ ...tenant, role: 'admin' }, organization);
   });
 }

@@ -145,6 +145,8 @@ describe('switching between workspaces', () => {
       ['acme', 'owner'],
       ['beta', 'agent'],
     ]);
+    // "Assign to me" in the app depends on these IDs, and each workspace has its own.
+    expect(first.workspaces.map(({ membershipId }) => membershipId)).toEqual([asha.id, inBeta.id]);
   });
 
   it('refreshes each tab into the workspace it names', async () => {

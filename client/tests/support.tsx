@@ -1,0 +1,141 @@
+import {
+  allowedTransitions,
+  permissionsOf,
+  type ApiErrorDetail,
+  type CurrentUser,
+  type ErrorCode,
+  type Role,
+  type TicketDetail,
+  type WorkspaceSummary,
+} from '@deskora/shared';
+import { render } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { createMemoryRouter, type RouteObject } from 'react-router';
+import { App } from '../src/app/App';
+import { routes } from '../src/app/routes';
+import { createStore } from '../src/app/store';
+import { apiServer } from './api-server';
+
+/** A MongoDB ID that ends in the given number. */
+export const idOf = (number: number) => number.toString(16).padStart(24, '0');
+
+export const url = (path: string) => `*/api/v1${path}`;
+export const ok = (data: unknown, meta?: object) => HttpResponse.json({ data, meta });
+export const page = (data: unknown[]) =>
+  ok(data, { page: 1, limit: 25, total: data.length, totalPages: data.length ? 1 : 0 });
+export const fail = (
+  status: number,
+  code: ErrorCode,
+  message: string = code,
+  details?: ApiErrorDetail[],
+) => HttpResponse.json({ error: { code, message, details, requestId: 'req_1' } }, { status });
+
+/** Only the part in the middle is ever read by the browser. */
+export const tokenFor = (userId: string, note = '') =>
+  `h.${btoa(JSON.stringify({ sub: userId, note }))}.s`;
+
+export const ASHA = { id: idOf(1), name: 'Asha Rao', email: 'asha@example.com', timezone: null };
+export const MY_MEMBERSHIP = idOf(11);
+const TEAM = { id: idOf(21), name: 'Billing' };
+
+export const workspace = (changes: Partial<WorkspaceSummary> = {}): WorkspaceSummary => ({
+  id: idOf(31),
+  name: 'Acme',
+  slug: 'acme',
+  status: 'active',
+  role: 'owner',
+  membershipId: MY_MEMBERSHIP,
+  ...changes,
+});
+
+export const me = (role: Role = 'owner', changes: Partial<CurrentUser> = {}): CurrentUser => ({
+  user: ASHA,
+  workspaces: [workspace({ role })],
+  activeWorkspaceId: idOf(31),
+  permissions: permissionsOf({ role, adminsCanManageSla: false }),
+  ...changes,
+});
+
+export const ticket = (changes: Partial<TicketDetail> = {}): TicketDetail => {
+  const base: TicketDetail = {
+    id: idOf(41),
+    number: 1001,
+    subject: 'Invoice shows the old address',
+    description: 'Please correct the address.',
+    status: 'open',
+    priority: 'high',
+    category: null,
+    tags: [],
+    team: TEAM,
+    assignee: null,
+    customer: { id: idOf(51), name: 'Tom Becker', email: 'tom@example.com', company: null },
+    channel: 'staff',
+    createdAt: '2026-12-24T08:00:00.000Z',
+    updatedAt: '2026-12-24T08:00:00.000Z',
+    deletedAt: null,
+    resolvedAt: null,
+    closedAt: null,
+    reopenCount: 0,
+    allowedTransitions: [],
+    version: 1,
+    ...changes,
+  };
+  return {
+    ...base,
+    allowedTransitions: allowedTransitions(base.status, base.assignee !== null),
+  };
+};
+
+/** A browser that has a session. Tests add the requests that they are about. */
+export function signIn(current: CurrentUser = me()): void {
+  apiServer.use(
+    http.post(url('/auth/refresh'), () =>
+      ok({ accessToken: tokenFor(ASHA.id), activeWorkspaceId: current.activeWorkspaceId }),
+    ),
+    http.get(url('/auth/me'), () => ok(current)),
+    http.get(url('/tickets/counts'), () =>
+      ok({
+        mine: 0,
+        unassigned: 0,
+        byStatus: { open: 0, in_progress: 0, pending: 0, resolved: 0, closed: 0 },
+      }),
+    ),
+    http.get(url('/tickets'), () => page([])),
+    http.get(url('/teams'), () =>
+      ok([
+        {
+          ...TEAM,
+          description: null,
+          leadMembershipId: null,
+          isDefault: true,
+          archivedAt: null,
+          memberCount: 1,
+        },
+      ]),
+    ),
+    http.get(url('/tags'), () => ok([])),
+    http.get(url('/categories'), () => ok([])),
+    http.get(url('/workspaces/:id/members'), () => page([])),
+    http.get(url('/tickets/:id/activity'), () => ok([], { nextCursor: null, hasMore: false })),
+  );
+}
+
+export const nobodySignedIn = () =>
+  apiServer.use(http.post(url('/auth/refresh'), () => fail(401, 'REFRESH_INVALID')));
+
+/** Serves one ticket, in the list and by its ID. The function lets it change later. */
+export const serveTicket = (current: () => TicketDetail) =>
+  apiServer.use(
+    http.get(url('/tickets'), () => page([current()])),
+    http.get(url('/tickets/:id'), ({ params }) =>
+      params.id === current().id ? ok(current()) : undefined,
+    ),
+  );
+
+export function openApp(path: string, routeList: RouteObject[] = routes) {
+  const router = createMemoryRouter(routeList, { initialEntries: [path] });
+  const store = createStore();
+  render(<App store={store} router={router} />);
+  return { router, store, user: userEvent.setup(), path: () => router.state.location.pathname };
+}

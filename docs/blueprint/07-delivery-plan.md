@@ -101,7 +101,7 @@ flowchart LR
 
 **Portal**, under `/portal/:orgSlug`: help center home, `/articles/:articleSlug`, `/login`, `/register`, `/activate`, `/forgot-password`, `/reset-password`, `/tickets`, `/tickets/new`, `/tickets/:id` and `/account`.
 
-**Ticket screen layout.** On wide screens it has three columns: queue, conversation, and details with customer, SLA and properties. Under 1024 px the queue becomes a separate page and the details become a drawer.
+**Ticket screen layout.** From 1280 px it has three columns: queue, conversation, and details with customer, SLA and properties. Under 1280 px the queue is a separate page. Under 1024 px the details become a drawer.
 
 **Design direction**
 

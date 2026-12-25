@@ -123,7 +123,7 @@ Agents who call the member list get only `id`, `name`, `teams` and `presence`. T
 | DELETE `/auth/sessions` | User | None | 204; ends all but the current one | None |
 
 - Passwords are 10 to 128 characters and are checked against a list of common passwords.
-- `/auth/me` returns `user`, `workspaces`, `activeWorkspaceId` and `permissions`. `/auth/verify-email` returns the same as login.
+- `/auth/me` returns `user`, `workspaces`, `activeWorkspaceId` and `permissions`. Each workspace has the caller’s `role` and `membershipId`. `/auth/verify-email` returns the same as login.
 - Login opens the workspace used last, or else the oldest one that is active. `/auth/refresh` with an `organizationId` that is no longer available answers 200 with `activeWorkspaceId: null`, and never picks another workspace.
 - Answers with status 202 have the body `{ "data": null }`.
 - `/auth/refresh` and `/auth/logout` return 403 `FORBIDDEN` without the right `Origin` and `X-Deskora-Client` headers.
